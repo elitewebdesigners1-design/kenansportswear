@@ -8,87 +8,96 @@ It is not part of the website build.
 ### Existing architecture
 
 - Vite 7 + React 18 + TypeScript, Tailwind installed (most styling is plain CSS in `src/index.css`).
-- No router: `App.tsx` holds one `page` state (`home | shop | custom | story | contact`).
-- Almost all UI and state is in `src/App.tsx` (~1,340 lines).
-- `src/components/KitCanvas.tsx`: three.js / React Three Fiber / drei 3D jersey.
-  - Jersey is built from `RoundedBox` torso and `CapsuleGeometry` sleeves.
-  - Patterns are drawn on a 512px canvas texture.
-- Data: products, palettes, sizes are hardcoded arrays in `App.tsx`.
+- No router: `App.tsx` holds one `page` state and most UI.
+- `src/components/KitCanvas.tsx`: old three.js / React Three Fiber jersey (RoundedBox torso,
+  CapsuleGeometry sleeves). It read as a block and was replaced in the studio by an SVG mockup.
+  The old file is still in the repo but is no longer imported.
+- Data: products, sizes are hardcoded in `App.tsx`.
 - Cart: `localStorage` key `kenean-cart`.
-- Saved kit designs: Supabase table `saved_kit_designs` when
-  `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY` exist; otherwise `localStorage`.
+- Saved kit designs: Supabase table `saved_kit_designs` when `VITE_SUPABASE_URL` +
+  `VITE_SUPABASE_ANON_KEY` exist; otherwise `localStorage`.
 - No backend, no API routes, no server code, no auth, no email, no AI integration.
 - No `.env` file exists. No database credentials are present.
 
-### Existing integrations (checked)
+### Existing integrations (checked again on 2026-12-25)
 
 - GitHub: `elitewebdesigners1-design/kenansportswear`, branch `main`, one commit
-  (`b434ad67`, "Initial commit"). The repo matches the local folder exactly.
-  Read + commit tools work.
-- Vercel: connected account returns `403 invalidToken` on every call
-  (`GET project`, `GET deployments`, `GET user`). **Deployment is blocked until the
-  Vercel connection is re-authorized.**
+  (`b434ad67`, "Initial commit"). Push works through Git Bash credentials.
+- Vercel: both connected accounts (`vercel_mutic-scove`, `vercel_kanagi-tally`) return
+  `403 invalidToken` on every call. **Deployment is blocked until Vercel is re-authorized.**
 - Local folder was not a Git clone. A local Git repo was initialized and the
-  original state committed as `Backup: existing Kenan Sportswear state before refinement`.
+  original state committed as `e882035`.
 
-### Actual problems found
-
-- Home page duplicated the shop grid; its category buttons only navigated away and
-  its sort select was uncontrolled, so both controls did nothing on Home.
-- Custom kits entered the cart with price `0` and showed "ETB 0".
-- Cart item keys could collide for two custom kits of the same size.
-- Hero used the portrait photo (1440x2160) as `object-fit: cover`, cropping the
-  subject (ball and feet) on desktop.
-- Light theme (`#fff` paper) everywhere; brief asks for a dark premium system.
-- 3D jersey reads as a block (box + capsule primitives) — not yet addressed.
-- Checkout and Contact forms do not send anything (preview only, no backend).
-- Saved designs table is fully open to anon users (no sign-in).
-
-## Stage status
+## Completed stages
 
 | Stage | Status |
 | --- | --- |
-| 1. Inspection + backup | Done (local commit; Vercel re-auth needed) |
-| 2. Dark design system | Done for the existing UI (override theme, `src/theme-dark.css`) |
+| 1. Inspection + backup | Done (backup commit `e882035`) |
+| 2. Dark design system | Done for all existing + new screens (`src/theme-dark.css`, `src/theme-kit.css`) |
 | 3. Landscape hero | Done: soft blurred background from the same photo + sharp, complete, masked foreground; responsive stack on mobile |
 | 3b. Home filters / sort | Done (state-driven on Home) |
-| 7a. Cart quote handling | Done for custom kits (cart + checkout show "Quote on request"/price confirmation text) |
-| 4. Realistic garment rendering | Not started (next priority) |
-| 5. Patterns / colors / logos / personalization | Partial: existing controls work; logo position/size/fonts/placement not built; 6-step workflow not built |
-| 6. Gemini AI designer | Blocked: needs `GEMINI_API_KEY` on the server + backend host (Vercel) |
-| 7. Preview ordering (database) | Blocked: needs isolated preview database credentials |
-| 8. Email OTP + rate limits | Blocked: needs database + server + email provider (preview capture mode) |
-| 9. Preview email inbox | Blocked: same |
-| 10. Admin dashboard + order tracking | Blocked: same |
-| 11. Gallery + QR codes | Not started |
-| 12. Responsive refinement | Partial (hero + dark surfaces). Further pass after studio rework |
-| 13. Security + E2E tests | Blocked by the above |
+| 4. Realistic garment rendering | Done as a **2D SVG vector mockup** (`src/components/JerseyMockup.tsx`), front + back, real silhouette, collar, sleeves, side panels, shoulder yoke, shading. It is 2D, not 3D. |
+| 5. Studio: 6-step workflow | Done (`src/components/Customizer.tsx`): Kit -> Colors -> Patterns -> Personalization -> Size & Quantity -> Review. State is kept when moving between steps. |
+| 5b. Colors | Done: 5 independent zones (body, sleeves, collar, shoulders, side panels) + pattern color, name color, number color; 18 named swatches + custom picker; 8 palettes. |
+| 5c. Patterns | Done: 10 patterns (solid, classic stripes, pinstripes, hoops, diagonal panels, chevron, geometric, tonal lines, halftone, fade), clipped to the torso; strength slider; pattern color. |
+| 5d. Logo upload | Done: PNG/JPEG/WebP/SVG, max 2 MB, SVG cleaned with DOMParser (scripts/event attrs/external href removed); replace, remove; 5 placements; size slider; aspect ratio kept; persists through color/pattern/view changes. |
+| 5e. Personalization | Done: player name (A-Z, 0-9, space, . ' -, max 14), 1-2 digit number, team name, 3 fonts, name/number colors; preview on the back. |
+| 5f. Size + quantity | Done: XS-XXL with a quantity per size, total count; added to cart with the size list. |
+| 7a. Cart quote handling | Done: custom kits add with price quote ("Quote on request" + price confirmation text); cart summary shows sizes, name and number. |
+| 7b. Studio save | Done: save/load designs (Supabase if configured, otherwise this browser only; the UI says so). |
+| 11. Gallery | Done: `/gallery` + `/gallery/:slug` routes with History API, popstate handling, `vercel.json` rewrites. 3 real Kenan projects built only from existing photos. |
+| 11b. QR codes | Done: per-project QR (SVG + 1024px PNG download, copy URL, print). Uses `VITE_PREVIEW_QR_BASE_URL` or the current site address. Production host blocks preview QR codes. QR PNG generated and decoded with jsQR in a temp test folder: decoded text matched the project URL. |
+| 12. Responsive refinement | Done for hero, studio (390px and 1440px checked: no horizontal overflow, jersey visible) and gallery. |
 | 14. GitHub sync | Branch `preview/dark-storefront` |
-| 15. Vercel preview deployment | Blocked: Vercel integration `403 invalidToken` |
 
-## Checks run
+## Checks run (2026-12-25)
 
 - `npm run typecheck` — pass
-- `npm run build` — pass
 - `npm run lint` — pass
-- Dev server at `http://127.0.0.1:5173/` — starts, no console errors
-- Browser check: mobile and desktop hero render with the full subject visible; dark
-  surfaces load. Studio/checkout screens were not all visually re-checked.
+- `npm run build` — pass
+- Dev server `http://127.0.0.1:5173/` — `/`, `/custom`, `/gallery`, `/gallery/:slug` return 200
+- Browser checks at 1440px and 390px:
+  - Studio: selecting colors changes only the chosen zone (body red, sleeves navy, collar gold
+    stayed); pattern switch draws the pattern inside the torso; name/number show on the back;
+    size quantities add up; add to cart opens the bag with "Custom Match Jersey / Classic
+    stripes · M x 1, L x 1 · ABEBE #9"; quote note shown.
+  - Gallery: list renders 3 projects; detail page loads directly; thumbnails switch image;
+    QR SVG renders inside a white quiet zone.
+  - Console: no errors (only the React DevTools info line).
+
+## Blocked / not implemented
+
+- **Gemini AI designer (stage 6)**: not implemented. Needs a server route + `GEMINI_API_KEY`.
+  No backend host is connected and Vercel is unauthorized. Manual customization works.
+- **Preview ordering DB (stage 7)**: not implemented. Needs an isolated preview database.
+- **OTP + resend (stage 8)**: not implemented. Needs DB and server route.
+- **Preview email inbox (stage 9)**: not implemented. Needs DB and admin auth.
+- **Admin dashboard + order tracking (stage 10)**: not implemented. Needs DB + auth + server.
+- **Vercel preview deployment (stage 15)**: blocked by Vercel `403 invalidToken`.
+- **Gallery admin CRUD**: not implemented (no admin auth/DB). Gallery is read-only from
+  `src/lib/gallery.ts` with real project photos.
+- **Product detail modal**: dark shell was fixed, but the modal's 3 gallery images still repeat
+  the same product photo (existing limitation, no extra photos exist).
+- **Checkout / Contact forms**: still preview-only (no backend). They honestly say no message
+  was sent.
 
 ## Next steps (in order)
 
-1. Re-authorize the Vercel integration, then deploy `preview/dark-storefront` as a
-   Preview deployment (never production).
-2. Studio rework: realistic jersey (SVG mockup or shaped geometry), organized
-   panel, 6-step workflow with sizes + quantities, logo placement/size, fonts.
-3. Backend on Vercel Functions + isolated preview database (Supabase):
-   orders, OTP (hashed, 5-min expiry, 60s resend, 5 attempts), email capture inbox,
-   admin auth, tracking with non-predictable tokens, server-side pricing.
-4. Gemini designer via server route with a strict JSON schema validated against
-   real options; key stays server-side.
-5. Gallery with real projects, `/gallery/:slug` routes, QR generation (SVG/PNG),
-   admin CRUD.
-6. Security review + end-to-end test of the full journey.
+1. Reconnect Vercel in Freebuff (both accounts show invalid token), then deploy
+   `preview/dark-storefront` as a Preview deployment (never production).
+2. Create an isolated preview Supabase project (separate from production) and set:
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, server-only `SUPABASE_SERVICE_ROLE_KEY`.
+3. Add the preview backend as Vercel Functions (`api/`) with `DEMO_MODE=true`:
+   - orders table + status history + non-predictable tracking token
+   - OTP: 6 digits, 5-min expiry, 60 s resend cooldown, 5 attempts, hashed, single use,
+     server rate limits stored in the DB
+   - captured email templates table + protected preview inbox
+   - admin session auth (no public signup), admin notes, status changes
+   - server-side product pricing; custom kits stay "awaiting quotation"
+4. Add `GEMINI_API_KEY` (server only) and `api/ai-design` with strict JSON validation
+   against the real options in `src/lib/studio.ts`; add the AI panel to the studio.
+5. Set `VITE_PREVIEW_QR_BASE_URL` to the actual preview URL, regenerate and decode QR codes.
+6. Run the full end-to-end journey and record results in this file.
 
 ## Environment variables needed
 
@@ -100,7 +109,5 @@ SUPABASE_SERVICE_ROLE_KEY=        # server only; preview project
 GEMINI_API_KEY=                   # server only
 PREVIEW_ADMIN_EMAIL=
 PREVIEW_ADMIN_PASSWORD_HASH=
-PREVIEW_QR_BASE_URL=              # actual preview deployment URL
+VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 ```
-
-No live email provider is needed in preview mode (emails are captured in the database).

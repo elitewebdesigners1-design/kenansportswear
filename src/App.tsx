@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { KitCanvas, type KitType, type Pattern } from '@/components/KitCanvas';
-import { getSupabaseClient } from '@/lib/supabase';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { KitStudio } from '@/components/Customizer';
+import { Gallery, GalleryDetail } from '@/components/Gallery';
+import { sizeSummary, type CustomDesign } from '@/lib/studio';
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -17,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 
-type Page = 'home' | 'shop' | 'custom' | 'story' | 'contact';
+type Page = 'home' | 'shop' | 'custom' | 'story' | 'contact' | 'gallery';
 type Category = 'All' | 'Football kits' | 'Tracksuits' | 'Training wear';
 type Product = {
   id: number;
@@ -33,43 +34,7 @@ type Product = {
   crest: string;
   care: string;
 };
-type CustomDesign = {
-  palette: string;
-  body: string;
-  sleeves: string;
-  collar: string;
-  accent: string;
-  text: string;
-  number: string;
-  playerName: string;
-  playerNumber: string;
-  crest: string | null;
-};
 type CartItem = { product: Product; quantity: number; size: string; custom?: CustomDesign };
-
-type Palette = {
-  name: string;
-  colors: [string, string, string, string];
-};
-
-const palettes: Palette[] = [
-  { name: 'Classic Black & White', colors: ['#0A0A0A', '#FFFFFF', '#262626', '#A3A3A3'] },
-  { name: 'Royal & Gold', colors: ['#1D4ED8', '#EAB308', '#0F172A', '#FFFFFF'] },
-  { name: 'Crimson & Obsidian', colors: ['#DC2626', '#111111', '#525252', '#F5F5F5'] },
-  { name: 'Forest & Cream', colors: ['#15803D', '#FEF3C7', '#052E16', '#D97706'] },
-  { name: 'Volt & Slate', colors: ['#84CC16', '#1E293B', '#334155', '#FFFFFF'] },
-  { name: 'Burgundy & Champagne', colors: ['#881337', '#FDE68A', '#4C0519', '#FFFBEB'] },
-  { name: 'Cobalt & Ice', colors: ['#2563EB', '#BAE6FD', '#090D16', '#FFFFFF'] },
-  { name: 'Sunset Orange & Carbon', colors: ['#EA580C', '#171717', '#737373', '#F5F5F4'] },
-  { name: 'Purple & Hyper Pink', colors: ['#7E22CE', '#EC4899', '#1E102A', '#FFFFFF'] },
-  { name: 'Teal & Sand', colors: ['#0D9488', '#E7E5E4', '#134E4A', '#1C1917'] },
-];
-
-const colorSwatches = [
-  '#000000', '#FFFFFF', '#111111', '#262626', '#525252', '#A3A3A3', '#F5F5F5', '#FFFBEB',
-  '#DC2626', '#EA580C', '#EAB308', '#FDE68A', '#84CC16', '#15803D', '#0D9488', '#134E4A',
-  '#1D4ED8', '#2563EB', '#BAE6FD', '#0F172A', '#090D16', '#7E22CE', '#EC4899', '#881337',
-];
 
 const categoryPhotoSlots: Record<Exclude<Category, 'All'>, string[]> = {
   'Football kits': [
@@ -149,8 +114,26 @@ const products: Product[] = [
 const sizes = ['XS', 'S', 'M', 'L', 'XL'];
 const money = (value: number) => `ETB ${value.toLocaleString()}`;
 
+function parseRoute(): { page: Page; slug: string | null } {
+  const raw = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (raw === '/shop') return { page: 'shop', slug: null };
+  if (raw === '/custom') return { page: 'custom', slug: null };
+  if (raw === '/story') return { page: 'story', slug: null };
+  if (raw === '/contact') return { page: 'contact', slug: null };
+  if (raw === '/gallery') return { page: 'gallery', slug: null };
+  if (raw.startsWith('/gallery/')) return { page: 'gallery', slug: decodeURIComponent(raw.slice('/gallery/'.length)) };
+  return { page: 'home', slug: null };
+}
+
+function routePath(page: Page, slug?: string | null): string {
+  if (page === 'home') return '/';
+  if (page === 'gallery') return slug ? `/gallery/${encodeURIComponent(slug)}` : '/gallery';
+  return `/${page}`;
+}
+
 function App() {
-  const [page, setPage] = useState<Page>('home');
+  const [page, setPage] = useState<Page>(() => parseRoute().page);
+  const [gallerySlug, setGallerySlug] = useState<string | null>(() => parseRoute().slug);
   const [menuOpen, setMenuOpen] = useState(false);
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -172,23 +155,40 @@ function App() {
     localStorage.setItem('kenean-cart', JSON.stringify(cart));
   }, [cart]);
 
+  useEffect(() => {
+    const onPop = () => {
+      const next = parseRoute();
+      setPage(next.page);
+      setGallerySlug(next.slug);
+      setMenuOpen(false);
+      setDetailProduct(null);
+      setCartOpen(false);
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const cartTotal = cart.reduce((total, item) => total + item.product.price * item.quantity, 0);
 
-  const navigate = (nextPage: Page) => {
+  const navigate = (nextPage: Page, slug: string | null = null) => {
+    const target = routePath(nextPage, slug);
+    if (window.location.pathname !== target) window.history.pushState({}, '', target);
     setPage(nextPage);
+    setGallerySlug(nextPage === 'gallery' ? slug : null);
     setMenuOpen(false);
     setDetailProduct(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const addToCart = (product: Product, size = 'M', custom?: CustomDesign) => {
+  const addToCart = (product: Product, size = 'M', custom?: CustomDesign, quantity = 1) => {
     setCart((current) => {
       const existing = current.find(
         (item) => item.product.id === product.id && item.size === size && !custom && !item.custom,
       );
-      if (existing) return current.map((item) => (item === existing ? { ...item, quantity: item.quantity + 1 } : item));
-      return [...current, { product, quantity: 1, size, custom }];
+      if (existing) return current.map((item) => (item === existing ? { ...item, quantity: item.quantity + quantity } : item));
+      return [...current, { product, quantity, size, custom }];
     });
     setNotice(`${product.name} added to your bag`);
     setCartOpen(true);
@@ -231,7 +231,19 @@ function App() {
             onAdd={addToCart}
           />
         )}
-        {page === 'custom' && <Customizer onBack={() => navigate('home')} onAdd={addToCart} />}
+        {page === 'custom' && (
+          <KitStudio
+            products={products}
+            onBack={() => navigate('home')}
+            onAdd={(product, size, custom, quantity) =>
+              addToCart(products.find((item) => item.id === product.id) ?? products[0], size, custom, quantity)
+            }
+          />
+        )}
+        {page === 'gallery' && !gallerySlug && <Gallery onOpen={(slug) => navigate('gallery', slug)} />}
+        {page === 'gallery' && gallerySlug && (
+          <GalleryDetail slug={gallerySlug} onBack={() => navigate('gallery')} onOpen={(slug) => navigate('gallery', slug)} />
+        )}
         {page === 'story' && <Story navigate={navigate} />}
         {page === 'contact' && <Contact />}
       </main>
@@ -293,6 +305,7 @@ function Header({
         <nav className="desktop-nav">
           <button onClick={() => navigate('shop')}>Shop</button>
           <button onClick={() => navigate('custom')}>Custom</button>
+          <button onClick={() => navigate('gallery')}>Gallery</button>
           <button onClick={() => navigate('story')}>Story</button>
         </nav>
       </div>
@@ -320,6 +333,9 @@ function MobileMenu({ navigate, onClose }: { navigate: (page: Page) => void; onC
       </button>
       <button onClick={() => navigate('custom')}>
         Custom kits <ArrowRight size={16} />
+      </button>
+      <button onClick={() => navigate('gallery')}>
+        Previous work <ArrowRight size={16} />
       </button>
       <button onClick={() => navigate('story')}>
         Our story <ArrowRight size={16} />
@@ -666,7 +682,7 @@ function ProductDetail({
 
   return (
     <div className="modal-backdrop" onMouseDown={onClose}>
-      <div style={{ width: 'min(1100px, 100%)', maxHeight: '92vh', overflow: 'auto', background: '#fff' }} onMouseDown={(event) => event.stopPropagation()}>
+      <div className="product-detail-shell" style={{ width: 'min(1100px, 100%)', maxHeight: '92vh', overflow: 'auto' }} onMouseDown={(event) => event.stopPropagation()}>
         <div className="product-detail">
           <button className="detail-back" onClick={onClose}>
             <ArrowLeft size={15} /> Back to collection
@@ -880,7 +896,15 @@ function CartDrawer({
                     <p>{item.product.category}</p>
                     <h3>{item.product.name}</h3>
                     <span>Size {item.size}</span>
-                    {item.custom && <small className="cart-custom-summary">{item.custom.palette} · {item.custom.playerName || 'Custom player'}</small>}
+                    {item.custom && (
+                      <small className="cart-custom-summary">
+                        {item.custom.palette}
+                        {item.custom.sizes ? ` · ${sizeSummary(item.custom.sizes)}` : ''}
+                        {' · '}
+                        {item.custom.playerName || 'Custom player'}
+                        {item.custom.playerNumber && item.custom.playerNumber !== 'No number' ? ` #${item.custom.playerNumber}` : ''}
+                      </small>
+                    )}
                     <div className="quantity">
                       <button onClick={() => onUpdate(index, -1)}>
                         <Minus size={12} />
@@ -1000,184 +1024,6 @@ function Checkout({ total, cart, onClose }: { total: number; cart: CartItem[]; o
         </form>
       </div>
     </div>
-  );
-}
-
-/* =================== CUSTOMIZER =================== */
-function CustomColorControl({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  options: string[];
-  onChange: (value: string) => void;
-}) {
-  return (
-    <div className="custom-color-control">
-      <div className="custom-color-heading">
-        <span>{label}</span>
-        <div className="hex-input-wrap">
-          <input type="color" value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} aria-label={`${label} picker`} />
-          <input value={value} maxLength={7} onChange={(event) => onChange(event.target.value.toUpperCase())} aria-label={`${label} hex value`} />
-        </div>
-      </div>
-      <div className="custom-swatch-grid">
-        {options.map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-label={`${label} ${option}`}
-            className={value === option ? 'selected' : ''}
-            style={{ background: option }}
-            onClick={() => onChange(option)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-type SavedDesign = {
-  id: string;
-  name: string;
-  kit_type: string;
-  configuration: Record<string, unknown>;
-};
-
-type StudioTab = 'kit' | 'colors' | 'patterns' | 'identity' | 'review';
-
-function Customizer({
-  onBack,
-  onAdd,
-}: {
-  onBack: () => void;
-  onAdd: (product: Product, size?: string, custom?: CustomDesign) => void;
-}) {
-  const [tab, setTab] = useState<StudioTab>('kit');
-  const [kitType, setKitType] = useState<KitType>('Home kit');
-  const [pattern, setPattern] = useState<Pattern>('Solid');
-  const [body, setBody] = useState('#FFFFFF');
-  const [secondary, setSecondary] = useState('#FFFFFF');
-  const [sleeves, setSleeves] = useState('#FFFFFF');
-  const [collar, setCollar] = useState('#FFFFFF');
-  const [shoulders, setShoulders] = useState('#FFFFFF');
-  const [sidePanel, setSidePanel] = useState('#FFFFFF');
-  const [shorts, setShorts] = useState('#FFFFFF');
-  const [socks, setSocks] = useState('#FFFFFF');
-  const [textColor, setTextColor] = useState('#111111');
-  const [numberColor, setNumberColor] = useState('#111111');
-  const [patternIntensity, setPatternIntensity] = useState(0.72);
-  const [playerName, setPlayerName] = useState('KENEAN');
-  const [playerNumber, setPlayerNumber] = useState('10');
-  const [teamName, setTeamName] = useState('KNEAN SPORTS');
-  const [size, setSize] = useState('M');
-  const [logo, setLogo] = useState<string | null>(null);
-  const [rotation, setRotation] = useState(0);
-  const [autoRotate, setAutoRotate] = useState(false);
-  const [zoom, setZoom] = useState(4.8);
-  const [designName, setDesignName] = useState('My KNEAN kit');
-  const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
-  const [message, setMessage] = useState('');
-
-  const configuration = {
-    kitType, pattern, body, secondary, sleeves, collar, shoulders, sidePanel, shorts, socks,
-    textColor, numberColor, patternIntensity, playerName, playerNumber, teamName, size, logo,
-  };
-
-  useEffect(() => {
-    const client = getSupabaseClient();
-    if (!client) {
-      const local = localStorage.getItem('kenean-saved-designs');
-      if (local) setSavedDesigns(JSON.parse(local) as SavedDesign[]);
-      return;
-    }
-    void client.from('saved_kit_designs').select('id, name, kit_type, configuration').order('created_at', { ascending: false }).then(({ data }) => {
-      if (data) setSavedDesigns(data as SavedDesign[]);
-    });
-  }, []);
-
-  const saveDesign = async () => {
-    const saved: SavedDesign = { id: crypto.randomUUID(), name: designName || 'Untitled kit', kit_type: kitType, configuration };
-    const client = getSupabaseClient();
-    if (client) {
-      const { error } = await client.from('saved_kit_designs').insert({ name: saved.name, kit_type: saved.kit_type, configuration: saved.configuration });
-      if (error) { setMessage('Could not save the design. It remains available in this session.'); return; }
-    }
-    const next = [saved, ...savedDesigns];
-    setSavedDesigns(next);
-    localStorage.setItem('kenean-saved-designs', JSON.stringify(next));
-    setMessage('Design saved');
-  };
-
-  const loadDesign = (saved: SavedDesign) => {
-    const value = saved.configuration;
-    const stringValue = (key: string, fallback: string) => typeof value[key] === 'string' ? String(value[key]) : fallback;
-    const numberValue = (key: string, fallback: number) => typeof value[key] === 'number' ? Number(value[key]) : fallback;
-    setDesignName(saved.name);
-    setKitType(stringValue('kitType', kitType) as KitType);
-    setPattern(stringValue('pattern', pattern) as Pattern);
-    setBody(stringValue('body', body)); setSecondary(stringValue('secondary', secondary)); setSleeves(stringValue('sleeves', sleeves));
-    setCollar(stringValue('collar', collar)); setShoulders(stringValue('shoulders', shoulders)); setSidePanel(stringValue('sidePanel', sidePanel));
-    setShorts(stringValue('shorts', shorts)); setSocks(stringValue('socks', socks)); setTextColor(stringValue('textColor', textColor)); setNumberColor(stringValue('numberColor', numberColor));
-    setPatternIntensity(numberValue('patternIntensity', patternIntensity)); setPlayerName(stringValue('playerName', playerName)); setPlayerNumber(stringValue('playerNumber', playerNumber));
-    setTeamName(stringValue('teamName', teamName)); setSize(stringValue('size', size)); setLogo(value.logo === null || typeof value.logo === 'string' ? value.logo : null);
-    setMessage(`${saved.name} loaded`);
-  };
-
-  const applyPalette = (palette: Palette) => {
-    setBody(palette.colors[0]); setSecondary(palette.colors[1]); setSleeves(palette.colors[0]); setCollar(palette.colors[2]);
-    setShoulders(palette.colors[1]); setSidePanel(palette.colors[3]); setShorts(palette.colors[2]); setSocks(palette.colors[3]); setTextColor(palette.colors[3]); setNumberColor(palette.colors[1]);
-  };
-
-  const handleLogo = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => setLogo(String(reader.result));
-    reader.readAsDataURL(file);
-  };
-
-  const addCustomKit = () => {
-    const custom: CustomDesign = { palette: 'Custom studio design', body, sleeves, collar, accent: secondary, text: textColor, number: numberColor, playerName, playerNumber, crest: logo };
-    onAdd({
-      id: Date.now(), name: `Custom ${kitType} — ${teamName || 'KNEAN'}`, category: 'Football kits', price: 0,
-      image: categoryPhotoSlots['Football kits'][0], tag: '3D custom design', description: `${kitType}, ${pattern} pattern, size ${size}.`,
-      colors: [body, secondary, collar, sidePanel], fabric: 'Performance fabric confirmed after quotation', fit: `${size} / custom fit`, crest: logo ? 'Uploaded team logo' : 'Team logo pending', care: 'Care instructions confirmed with final order',
-    }, size, custom);
-  };
-
-  return (
-    <section className="studio-page three-d-studio">
-      <div className="studio-head">
-        <button className="back-link" onClick={onBack}><ArrowLeft size={15} /> Back</button>
-        <p className="eyebrow">KNEAN SPORTS / 3D KIT STUDIO</p>
-        <h1>YOUR GAME.<br /><span>YOUR DESIGN.</span></h1>
-        <p>Build a football kit that represents your identity. Rotate it, inspect it, and save every detail.</p>
-      </div>
-      <div className="three-d-workspace">
-        <div className="three-d-preview">
-          <div className="preview-label"><span>LIVE 3D PREVIEW</span><span>{kitType.toUpperCase()}</span></div>
-          <KitCanvas body={body} secondary={secondary} sleeves={sleeves} collar={collar} shoulders={shoulders} sidePanel={sidePanel} shorts={shorts} socks={socks} textColor={textColor} numberColor={numberColor} pattern={pattern} patternIntensity={patternIntensity} kitType={kitType} playerName={playerName} playerNumber={playerNumber} teamName={teamName} logo={logo} rotation={rotation} autoRotate={autoRotate} zoom={zoom} />
-          <div className="preview-controls">
-            <button onClick={() => setRotation(0)}>Front</button><button onClick={() => setRotation(Math.PI)}>Back</button><button onClick={() => setRotation(-Math.PI / 2)}>Left</button><button onClick={() => setRotation(Math.PI / 2)}>Right</button><button className={autoRotate ? 'active' : ''} onClick={() => setAutoRotate(!autoRotate)}>360°</button>
-            <button onClick={() => setZoom(Math.max(3.2, zoom - 0.4))}>−</button><button onClick={() => setZoom(Math.min(6.8, zoom + 0.4))}>+</button><button onClick={() => { setRotation(0); setZoom(4.8); setAutoRotate(false); }}>Reset</button>
-          </div>
-        </div>
-        <div className="three-d-controls">
-          <div className="studio-control-heading"><div><p className="eyebrow">Configure your kit</p><h2>Make your mark.</h2></div><span>STEP {tab === 'kit' ? '01' : tab === 'colors' ? '02' : tab === 'patterns' ? '03' : tab === 'identity' ? '04' : '05'} / 05</span></div>
-          <div className="studio-tabs">{(['kit', 'colors', 'patterns', 'identity', 'review'] as StudioTab[]).map((item) => <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>{item}</button>)}</div>
-          {tab === 'kit' && <div className="studio-panel"><span className="detail-label">Kit type</span><div className="option-grid">{(['Short sleeve', 'Long sleeve', 'Home kit', 'Away kit', 'Third kit', 'Training shirt', 'Full kit'] as KitType[]).map((item) => <button key={item} className={kitType === item ? 'selected' : ''} onClick={() => setKitType(item)}>{item}</button>)}</div><span className="detail-label panel-label">Size</span><div className="size-picker">{sizes.map((item) => <button key={item} className={size === item ? 'active' : ''} onClick={() => setSize(item)}>{item}</button>)}</div></div>}
-          {tab === 'colors' && <div className="studio-panel"><span className="detail-label">Ready-made palettes</span><div className="palette-grid">{palettes.map((palette) => <button key={palette.name} onClick={() => applyPalette(palette)}><span className="palette-swatches">{palette.colors.map((color) => <i key={color} style={{ background: color }} />)}</span><strong>{palette.name}</strong></button>)}</div><CustomColorControl label="Main jersey" value={body} options={colorSwatches} onChange={setBody} /><CustomColorControl label="Secondary" value={secondary} options={colorSwatches} onChange={setSecondary} /><CustomColorControl label="Sleeves" value={sleeves} options={colorSwatches} onChange={setSleeves} /><CustomColorControl label="Collar" value={collar} options={colorSwatches} onChange={setCollar} /><CustomColorControl label="Shoulders" value={shoulders} options={colorSwatches} onChange={setShoulders} /><CustomColorControl label="Side panel" value={sidePanel} options={colorSwatches} onChange={setSidePanel} /><CustomColorControl label="Shorts" value={shorts} options={colorSwatches} onChange={setShorts} /><CustomColorControl label="Socks" value={socks} options={colorSwatches} onChange={setSocks} /></div>}
-          {tab === 'patterns' && <div className="studio-panel"><span className="detail-label">Pattern</span><div className="option-grid">{(['Solid', 'Stripes', 'Vertical stripes', 'Horizontal stripes', 'Diagonal stripes', 'Geometric', 'Lightning', 'Abstract graphics'] as Pattern[]).map((item) => <button key={item} className={pattern === item ? 'selected' : ''} onClick={() => setPattern(item)}>{item}</button>)}</div><label className="range-control"><span>Pattern intensity <b>{Math.round(patternIntensity * 100)}%</b></span><input type="range" min="0.15" max="1" step="0.05" value={patternIntensity} onChange={(event) => setPatternIntensity(Number(event.target.value))} /></label><p className="panel-note">Patterns are rendered as fabric graphics on the live jersey preview.</p></div>}
-          {tab === 'identity' && <div className="studio-panel"><div className="text-inputs identity-inputs"><label>Player name<input maxLength={12} value={playerName} onChange={(event) => setPlayerName(event.target.value.toUpperCase())} /></label><label>Number<input maxLength={2} value={playerNumber} onChange={(event) => setPlayerNumber(event.target.value.replace(/\D/g, ''))} /></label><label>Team name<input maxLength={20} value={teamName} onChange={(event) => setTeamName(event.target.value.toUpperCase())} /></label></div><CustomColorControl label="Text color" value={textColor} options={colorSwatches} onChange={setTextColor} /><CustomColorControl label="Number color" value={numberColor} options={colorSwatches} onChange={setNumberColor} /><label className="upload-box"><span><Plus size={15} /> Upload team logo</span><input type="file" accept="image/*" onChange={handleLogo} />{logo && <img src={logo} alt="Team logo preview" />}</label></div>}
-          {tab === 'review' && <div className="studio-panel review-panel"><p className="eyebrow">Review design</p><h3>{designName}</h3><label className="design-name-input">Design name<input value={designName} onChange={(event) => setDesignName(event.target.value)} /></label><dl><dt>Kit type</dt><dd>{kitType}</dd><dt>Pattern</dt><dd>{pattern}</dd><dt>Player</dt><dd>{playerName || 'Not set'} / {playerNumber || 'Not set'}</dd><dt>Size</dt><dd>{size}</dd></dl><div className="save-actions"><button className="button button-outline" onClick={() => void saveDesign()}>Save design</button><button className="button button-dark" onClick={addCustomKit}>Add to cart <ShoppingBag size={16} /></button></div>{savedDesigns.length > 0 && <div className="saved-list"><span className="detail-label">Saved designs</span>{savedDesigns.slice(0, 4).map((saved) => <button key={saved.id} onClick={() => loadDesign(saved)}>{saved.name}<ArrowRight size={13} /></button>)}</div>}</div>}
-          {message && <p className="studio-message">{message}</p>}
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -1328,6 +1174,7 @@ function Footer({ navigate }: { navigate: (page: Page) => void }) {
           <span className="aside-label">Explore</span>
           <button onClick={() => navigate('shop')}>Shop</button>
           <button onClick={() => navigate('custom')}>Custom kits</button>
+          <button onClick={() => navigate('gallery')}>Previous work</button>
           <button onClick={() => navigate('story')}>Our story</button>
         </div>
         <div>
