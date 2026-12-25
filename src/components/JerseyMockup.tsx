@@ -5,6 +5,7 @@ import {
   type KitConfig,
   type LogoPlacement,
   type PatternId,
+  type ZoneKey,
 } from '@/lib/studio';
 
 /*
@@ -12,6 +13,8 @@ import {
   Honest note: this is a 2D vector garment, not a 3D model.
   Every layer (zones, pattern, logo, name, number) is drawn from the
   live kit configuration, so the preview always matches the design.
+  Parts of the garment are clickable so the customer can pick a part
+  to change, like a professional kit customizer.
 */
 
 const TORSO =
@@ -160,10 +163,14 @@ export function JerseyMockup({
   config,
   view,
   className,
+  activeZone = null,
+  onZoneSelect,
 }: {
   config: KitConfig;
   view: 'front' | 'back';
   className?: string;
+  activeZone?: ZoneKey | null;
+  onZoneSelect?: (zone: ZoneKey) => void;
 }) {
   const rawId = useId();
   const uid = `j${rawId.replace(/[^a-zA-Z0-9]/g, '')}`;
@@ -174,6 +181,16 @@ export function JerseyMockup({
 
   const sleeveLeft = isLong ? SLEEVE_LONG_LEFT : SLEEVE_SHORT_LEFT;
   const sleeveRight = isLong ? SLEEVE_LONG_RIGHT : SLEEVE_SHORT_RIGHT;
+  const collar = isBack ? COLLAR_BACK : COLLAR_FRONT;
+
+  /* Outlines that show which part of the garment is selected. */
+  const outline: Record<ZoneKey, string[]> = {
+    body: [TORSO],
+    sleeves: [sleeveLeft, sleeveRight],
+    collar: [collar],
+    shoulders: [YOKE],
+    sidePanel: [SIDE_LEFT, SIDE_RIGHT],
+  };
 
   const embroideredNumber = config.playerNumber.trim();
   const playerName = config.playerName.trim();
@@ -181,13 +198,29 @@ export function JerseyMockup({
   const box = logoBox(config.logoPlacement, config.logoScale);
   const showLogo = Boolean(config.logo) && (isBack ? config.logoPlacement === 'upper-back' : config.logoPlacement !== 'upper-back');
   const logoHalf = box.size / 2;
+  const selectable = Boolean(onZoneSelect);
+
+  const hit = (zone: ZoneKey, d: string) =>
+    selectable ? (
+      <path
+        key={`${zone}-${d.slice(0, 12)}`}
+        d={d}
+        className="jersey-zone-hit"
+        aria-hidden="true"
+        focusable="false"
+        onClick={(event) => {
+          event.stopPropagation();
+          onZoneSelect?.(zone);
+        }}
+      />
+    ) : null;
 
   return (
     <svg
       className={className}
       viewBox="0 0 600 720"
       role="img"
-      aria-label={`Football kit preview, ${view} view`}
+      aria-label={`Football kit preview, ${view} view${selectable ? '. Click a part to choose its color.' : ''}`}
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
@@ -247,13 +280,8 @@ export function JerseyMockup({
       </g>
 
       {/* Collar */}
-      <path d={isBack ? COLLAR_BACK : COLLAR_FRONT} fill={config.collar} />
-      <path
-        d={isBack ? COLLAR_BACK : COLLAR_FRONT}
-        fill="none"
-        stroke="rgba(0,0,0,0.28)"
-        strokeWidth="1.5"
-      />
+      <path d={collar} fill={config.collar} />
+      <path d={collar} fill="none" stroke="rgba(0,0,0,0.28)" strokeWidth="1.5" />
 
       {/* Fabric shading + subtle folds, clipped to the garment silhouette */}
       <g clipPath={`url(#${uid}-garment)`} pointerEvents="none">
@@ -270,7 +298,7 @@ export function JerseyMockup({
       </g>
 
       {!isBack && (
-        <g>
+        <g pointerEvents="none">
           {/* Small brand mark when the left chest is free */}
           {config.logoPlacement !== 'left-chest' && (
             <text
@@ -305,7 +333,7 @@ export function JerseyMockup({
       )}
 
       {isBack && (
-        <g>
+        <g pointerEvents="none">
           {playerName && (
             <text
               x="300"
@@ -359,7 +387,41 @@ export function JerseyMockup({
           width={box.size}
           height={box.size}
           preserveAspectRatio="xMidYMid meet"
+          pointerEvents="none"
         />
+      )}
+
+      {/* Selected part outline */}
+      {activeZone && (
+        <g className="jersey-active-outline" pointerEvents="none" aria-hidden="true">
+          {outline[activeZone].map((d) => (
+            <path key={`active-${d.slice(0, 12)}`} d={d} />
+          ))}
+        </g>
+      )}
+
+      {/* Clickable part areas. Drawn on top by design; they are invisible until hover. */}
+      {selectable && (
+        <g className="jersey-zone-layer">
+          {hit('body', TORSO)}
+          {hit('sleeves', sleeveLeft)}
+          {hit('sleeves', sleeveRight)}
+          {hit('shoulders', YOKE)}
+          {hit('sidePanel', SIDE_LEFT)}
+          {hit('sidePanel', SIDE_RIGHT)}
+          {selectable && (
+            <path
+              d={collar}
+              className="jersey-zone-hit jersey-zone-hit-wide"
+              aria-hidden="true"
+              focusable="false"
+              onClick={(event) => {
+                event.stopPropagation();
+                onZoneSelect?.('collar');
+              }}
+            />
+          )}
+        </g>
       )}
     </svg>
   );

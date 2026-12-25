@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useState, type CSSProperties, type ChangeEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ChangeEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
 import { JerseyMockup } from '@/components/JerseyMockup';
 import { getSupabaseClient } from '@/lib/supabase';
@@ -26,6 +34,7 @@ import {
   type FontId,
   type KitConfig,
   type LogoPlacement,
+  type Palette,
   type PatternId,
   type StudioProduct,
   type ZoneKey,
@@ -42,6 +51,25 @@ const steps: { id: StepId; label: string }[] = [
   { id: 'review', label: 'Review' },
 ];
 
+const COLOR_STEP = 1;
+const REVIEW_STEP = steps.length - 1;
+
+const patternGroups = Array.from(new Set(patterns.map((item) => item.group))).map((group) => ({
+  group,
+  items: patterns.filter((item) => item.group === group),
+}));
+
+const PALETTE_KEYS = [
+  'body',
+  'sleeves',
+  'collar',
+  'shoulders',
+  'sidePanel',
+  'secondary',
+  'textColor',
+  'numberColor',
+] as const;
+
 type SavedDesign = {
   id: string;
   name: string;
@@ -56,13 +84,15 @@ function ColorControl({
   label,
   value,
   onChange,
+  large = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  large?: boolean;
 }) {
   return (
-    <fieldset className="zone-color">
+    <fieldset className={`zone-color ${large ? 'zone-color-large' : ''}`}>
       <legend>
         <span>{label}</span>
         <span className="zone-color-current">
@@ -112,26 +142,35 @@ export function KitStudio({
 }) {
   const [config, setConfig] = useState<KitConfig>(defaultConfig);
   const [stepIndex, setStepIndex] = useState(0);
-  const [view, setView] = useState<'front' | 'back'>('front');
+  /* 0deg = front face, 180deg = back face. Drag the jersey to turn it. */
+  const [rotation, setRotation] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [activeZone, setActiveZone] = useState<ZoneKey>('body');
   const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
   const [message, setMessage] = useState('');
   const [logoError, setLogoError] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const [added, setAdded] = useState(false);
 
+  const dragRef = useRef({ active: false, startX: 0, startRot: 0, moved: false });
+
   const step = steps[stepIndex].id;
+  const view: 'front' | 'back' = rotation >= 90 ? 'back' : 'front';
   const product = products.find((item) => item.id === config.productId) ?? products[0];
   const kitStyle = getKitStyle(config.kitStyleId);
   const pattern = getPattern(config.pattern);
   const font = getFont(config.font);
   const quantity = totalQuantity(config.sizes);
   const sizesText = sizeSummary(config.sizes);
+  const activePartLabel = zones.find((zone) => zone.key === activeZone)?.label ?? 'Main body';
 
   const update = (patch: Partial<KitConfig>) => {
     setConfig((current) => ({ ...current, ...patch }));
     setAdded(false);
   };
+
+  const turnTo = (target: 0 | 180) => setRotation(target);
 
   const applyPalette = (name: string) => {
     const palette = palettes.find((item) => item.name === name);
@@ -148,12 +187,63 @@ export function KitStudio({
     });
   };
 
+  const isPaletteActive = (palette: Palette) =>
+    PALETTE_KEYS.every((key) => palette[key].toUpperCase() === config[key].toUpperCase());
+
   const setZone = (zone: ZoneKey, value: string) => update({ [zone]: value } as Partial<KitConfig>);
+
+  /* Pick a part on the jersey or in the parts row. It opens the color step. */
+  const selectZone = (zone: ZoneKey) => {
+    setActiveZone(zone);
+    if (stepIndex !== COLOR_STEP) setStepIndex(COLOR_STEP);
+  };
+
+  const onGarmentZone = (zone: ZoneKey) => {
+    if (dragRef.current.moved) return;
+    selectZone(zone);
+  };
+
+  /* Drag the garment left or right to turn it between front and back. */
+  const onStagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    dragRef.current = { active: true, startX: event.clientX, startRot: rotation, moved: false };
+    setDragging(true);
+  };
+
+  const onStagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    const dx = event.clientX - drag.startX;
+    if (!drag.moved && Math.abs(dx) > 6) {
+      drag.moved = true;
+      /* Capture only after a real drag starts, so a plain tap still reaches the garment part. */
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        /* pointer capture is not available in some browsers; drag still works inside the stage */
+      }
+    }
+    if (drag.moved) setRotation(Math.min(180, Math.max(0, drag.startRot + dx * 0.85)));
+  };
+
+  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    drag.active = false;
+    setDragging(false);
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (drag.moved) setRotation((value) => (value >= 90 ? 180 : 0));
+  };
 
   const resetDesign = () => {
     setConfig(defaultConfig);
-    setView('front');
+    setRotation(0);
     setZoom(1);
+    setActiveZone('body');
     setMessage('Design reset to the default studio kit.');
     setLogoError('');
     setAdded(false);
@@ -298,6 +388,7 @@ export function KitStudio({
   const totalSteps = steps.length;
   const atFirst = stepIndex === 0;
   const atLast = stepIndex === totalSteps - 1;
+  const designName = config.designName.trim() || 'Untitled kit';
 
   const summaryRows = useMemo(
     () => [
@@ -338,22 +429,73 @@ export function KitStudio({
         <div className="studio-preview-panel">
           <div className="studio-preview-top">
             <span className="eyebrow">Garment preview</span>
-            <span className="studio-preview-note">2D vector mockup</span>
+            <span className="studio-preview-note">2D vector mockup · drag to turn</span>
           </div>
 
-          <div className="kit-stage">
+          <div
+            className={`kit-stage ${dragging ? 'dragging' : ''}`}
+            onPointerDown={onStagePointerDown}
+            onPointerMove={onStagePointerMove}
+            onPointerUp={endDrag}
+            onPointerCancel={endDrag}
+          >
             <div className="kit-stage-glow" aria-hidden="true" />
             <div className="kit-zoom" style={{ transform: `scale(${zoom})` }}>
-              <JerseyMockup config={config} view={view} className="kit-svg" />
+              <div
+                className="kit-flipper"
+                style={{
+                  transform: `rotateY(${-rotation}deg)`,
+                  transition: dragging ? 'none' : 'transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1)',
+                }}
+              >
+                <div className="kit-face kit-face-front" aria-hidden={view !== 'front'}>
+                  <JerseyMockup
+                    config={config}
+                    view="front"
+                    className="kit-svg"
+                    activeZone={step === 'colors' ? activeZone : null}
+                    onZoneSelect={view === 'front' ? onGarmentZone : undefined}
+                  />
+                </div>
+                <div className="kit-face kit-face-back" aria-hidden={view !== 'back'}>
+                  <JerseyMockup
+                    config={config}
+                    view="back"
+                    className="kit-svg"
+                    activeZone={step === 'colors' ? activeZone : null}
+                    onZoneSelect={view === 'back' ? onGarmentZone : undefined}
+                  />
+                </div>
+              </div>
             </div>
+          </div>
+
+          {/* Parts: the same pick action as tapping the garment */}
+          <div className="parts-dock" role="group" aria-label="Kit parts">
+            <span className="parts-label">Parts</span>
+            {zones.map((zone) => {
+              const selected = activeZone === zone.key;
+              return (
+                <button
+                  key={zone.key}
+                  type="button"
+                  className={`part-chip ${selected ? 'active' : ''}`}
+                  aria-pressed={selected}
+                  onClick={() => selectZone(zone.key)}
+                >
+                  <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                  <span>{zone.label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <div className="studio-preview-controls">
             <div className="view-toggle" role="group" aria-label="Garment view">
-              <button type="button" className={view === 'front' ? 'active' : ''} aria-pressed={view === 'front'} onClick={() => setView('front')}>
+              <button type="button" className={view === 'front' ? 'active' : ''} aria-pressed={view === 'front'} onClick={() => turnTo(0)}>
                 Front
               </button>
-              <button type="button" className={view === 'back' ? 'active' : ''} aria-pressed={view === 'back'} onClick={() => setView('back')}>
+              <button type="button" className={view === 'back' ? 'active' : ''} aria-pressed={view === 'back'} onClick={() => turnTo(180)}>
                 Back
               </button>
             </div>
@@ -366,10 +508,24 @@ export function KitStudio({
                 <Plus size={14} />
               </button>
             </div>
-            <button type="button" className="ghost-button" onClick={() => { setZoom(1); setView('front'); }}>
+            <button type="button" className="ghost-button" onClick={() => { setZoom(1); turnTo(0); }}>
               <RotateCcw size={14} /> Reset view
             </button>
           </div>
+
+          {step !== 'review' && (
+            <div className="design-strip">
+              <div>
+                <strong>{designName}</strong>
+                <span>
+                  {kitStyle.label} · {pattern.label} · {quantity} {quantity === 1 ? 'piece' : 'pieces'}
+                </span>
+              </div>
+              <button type="button" className="ghost-button" onClick={() => setStepIndex(REVIEW_STEP)}>
+                Review <ArrowRight size={13} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* ---------- Step panel ---------- */}
@@ -384,6 +540,10 @@ export function KitStudio({
             <button type="button" className="ghost-button" onClick={resetDesign}>
               <RotateCcw size={14} /> Reset design
             </button>
+          </div>
+
+          <div className="step-progress" aria-hidden="true">
+            <i style={{ width: `${((stepIndex + 1) / totalSteps) * 100}%` }} />
           </div>
 
           <ol className="step-track" aria-label="Design steps">
@@ -445,30 +605,62 @@ export function KitStudio({
             {step === 'colors' && (
               <>
                 <h3 className="step-title">Choose your colors</h3>
-                <p className="step-help">Each garment zone has its own color. Change one zone without changing the others.</p>
-                <span className="detail-label">Ready-made palettes</span>
-                <div className="palette-grid">
-                  {palettes.map((palette) => (
-                    <button key={palette.name} type="button" onClick={() => applyPalette(palette.name)}>
-                      <span className="palette-swatches">
-                        <i style={{ background: palette.body }} />
-                        <i style={{ background: palette.sleeves }} />
-                        <i style={{ background: palette.collar }} />
-                        <i style={{ background: palette.secondary }} />
-                      </span>
-                      <strong>{palette.name}</strong>
-                    </button>
-                  ))}
+                <p className="step-help">
+                  Tap a part on the jersey, or pick a part below. Then choose a color. Only that part changes. The other parts
+                  stay as they are.
+                </p>
+                <div className="part-cards" role="group" aria-label="Garment parts">
+                  {zones.map((zone) => {
+                    const selected = activeZone === zone.key;
+                    return (
+                      <button
+                        key={zone.key}
+                        type="button"
+                        className={`part-card ${selected ? 'active' : ''}`}
+                        aria-pressed={selected}
+                        onClick={() => setActiveZone(zone.key)}
+                      >
+                        <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                        <span>
+                          <strong>{zone.label}</strong>
+                          <small>{colorName(config[zone.key])}</small>
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div className="zone-list">
-                  {zones.map((zone) => (
-                    <ColorControl
-                      key={zone.key}
-                      label={zone.label}
-                      value={config[zone.key]}
-                      onChange={(value) => setZone(zone.key, value)}
-                    />
-                  ))}
+                <div className="active-part-panel">
+                  <ColorControl
+                    key={activeZone}
+                    label={`${activePartLabel} color`}
+                    value={config[activeZone]}
+                    onChange={(value) => setZone(activeZone, value)}
+                    large
+                  />
+                </div>
+                <span className="detail-label field-gap">Quick palettes</span>
+                <p className="step-help palette-help">A palette sets all parts at once. You can still change any part after.</p>
+                <div className="palette-grid">
+                  {palettes.map((palette) => {
+                    const active = isPaletteActive(palette);
+                    return (
+                      <button
+                        key={palette.name}
+                        type="button"
+                        className={active ? 'selected' : ''}
+                        aria-pressed={active}
+                        onClick={() => applyPalette(palette.name)}
+                      >
+                        <span className="palette-swatches">
+                          <i style={{ background: palette.body }} />
+                          <i style={{ background: palette.sleeves }} />
+                          <i style={{ background: palette.collar }} />
+                          <i style={{ background: palette.secondary }} />
+                        </span>
+                        <strong>{palette.name}</strong>
+                      </button>
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -477,25 +669,29 @@ export function KitStudio({
               <>
                 <h3 className="step-title">Select a pattern</h3>
                 <p className="step-help">Patterns are drawn inside the garment shape. They use the pattern color below.</p>
-                <div className="pattern-grid">
-                  {patterns.map((item) => (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`pattern-card ${config.pattern === item.id ? 'selected' : ''}`}
-                      aria-pressed={config.pattern === item.id}
-                      onClick={() => update({ pattern: item.id as PatternId })}
-                    >
-                      <span
-                        className={`pattern-swatch pattern-${item.id}`}
-                        style={{ '--pattern': config.secondary, '--swatch-body': config.body } as CSSProperties}
-                        aria-hidden="true"
-                      />
-                      <strong>{item.label}</strong>
-                      <small>{item.group}</small>
-                    </button>
-                  ))}
-                </div>
+                {patternGroups.map(({ group, items }) => (
+                  <div className="pattern-group" key={group}>
+                    <span className="detail-label">{group}</span>
+                    <div className="pattern-row">
+                      {items.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={`pattern-card ${config.pattern === item.id ? 'selected' : ''}`}
+                          aria-pressed={config.pattern === item.id}
+                          onClick={() => update({ pattern: item.id as PatternId })}
+                        >
+                          <span
+                            className={`pattern-swatch pattern-${item.id}`}
+                            style={{ '--pattern': config.secondary, '--swatch-body': config.body } as CSSProperties}
+                            aria-hidden="true"
+                          />
+                          <strong>{item.label}</strong>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
                 <div className="zone-list">
                   <ColorControl
                     label="Pattern color"
@@ -522,7 +718,10 @@ export function KitStudio({
             {step === 'personalization' && (
               <>
                 <h3 className="step-title">Add your identity</h3>
-                <p className="step-help">Upload a logo, place it, and add the player name and number. Switch to the back view to check the back.</p>
+                <p className="step-help">
+                  Upload a logo, place it, and add the player name and number. The jersey turns to the back when you type
+                  the name or number.
+                </p>
 
                 <div className="field-block">
                   <span className="detail-label">Team logo</span>
@@ -560,8 +759,7 @@ export function KitStudio({
                             aria-pressed={config.logoPlacement === item.id}
                             onClick={() => {
                               update({ logoPlacement: item.id as LogoPlacement });
-                              if (item.id === 'upper-back') setView('back');
-                              if (config.logoPlacement === 'upper-back' && item.id !== 'upper-back') setView('front');
+                              turnTo(item.id === 'upper-back' ? 180 : 0);
                             }}
                           >
                             {item.label}
@@ -593,6 +791,7 @@ export function KitStudio({
                       value={config.playerName}
                       placeholder="PLAYER"
                       onChange={(event) => update({ playerName: validPlayerName(event.target.value) })}
+                      onFocus={() => turnTo(180)}
                     />
                   </label>
                   <label>
@@ -603,6 +802,7 @@ export function KitStudio({
                       value={config.playerNumber}
                       placeholder="10"
                       onChange={(event) => update({ playerNumber: validPlayerNumber(event.target.value) })}
+                      onFocus={() => turnTo(180)}
                     />
                   </label>
                   <label>
@@ -612,6 +812,7 @@ export function KitStudio({
                       value={config.teamName}
                       placeholder="KENEAN"
                       onChange={(event) => update({ teamName: event.target.value.toUpperCase().slice(0, 16) })}
+                      onFocus={() => turnTo(0)}
                     />
                   </label>
                 </div>
@@ -684,7 +885,7 @@ export function KitStudio({
             {step === 'review' && (
               <>
                 <h3 className="step-title">Review your design</h3>
-                <p className="step-help">Check the front and back views, then add the design to your bag.</p>
+                <p className="step-help">Check the front and back views, then add the design to your bag. Drag the jersey to turn it.</p>
                 <label className="design-name-input">
                   Design name
                   <input
