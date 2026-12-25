@@ -346,11 +346,27 @@ function Home({
   onQuick: (product: Product) => void;
   onAdd: (product: Product, size?: string) => void;
 }) {
+  const [category, setCategory] = useState<Category>('All');
+  const [sort, setSort] = useState('featured');
+  const visibleProducts = useMemo(
+    () =>
+      products
+        .filter((product) => category === 'All' || product.category === category)
+        .sort((a, b) =>
+          sort === 'price-low' ? a.price - b.price : sort === 'price-high' ? b.price - a.price : a.id - b.id,
+        ),
+    [category, sort],
+  );
+
   return (
     <>
-      {/* 1. FULL-BLEED HERO */}
+      {/* 1. FULL-BLEED LANDSCAPE HERO — soft background from the original photo,
+          complete un-cropped portrait in sharp focus on the right */}
       <section className="hero-scene">
-        <img className="hero-bg" src="/assets/images/406d8e70f83cac95549e6d9ce6fca8de.webp" alt="Footballer playing on an outdoor pitch" />
+        <img className="hero-bg" src="/assets/images/406d8e70f83cac95549e6d9ce6fca8de.webp" alt="" aria-hidden="true" />
+        <div className="hero-stage">
+          <img className="hero-fg" src="/assets/images/406d8e70f83cac95549e6d9ce6fca8de.webp" alt="Footballer playing on an outdoor pitch" />
+        </div>
         <div className="hero-copy">
           <p className="eyebrow light">KENEAN / EST. 2026</p>
           <h1>
@@ -445,7 +461,7 @@ function Home({
             <div className="filter-label">Category</div>
             <div className="filter-list">
               {(['All', 'Football kits', 'Tracksuits', 'Training wear'] as Category[]).map((item) => (
-                <button key={item} onClick={() => navigate('shop')}>
+                <button key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>
                   {item}
                 </button>
               ))}
@@ -453,7 +469,7 @@ function Home({
             <div className="filter-label">Sort</div>
             <label className="sort-box">
               <SlidersHorizontal size={14} />
-              <select defaultValue="featured">
+              <select value={sort} onChange={(event) => setSort(event.target.value)}>
                 <option value="featured">Featured</option>
                 <option value="price-low">Price: low to high</option>
                 <option value="price-high">Price: high to low</option>
@@ -463,10 +479,10 @@ function Home({
           </aside>
           <div>
             <div className="shop-count">
-              {products.length} pieces <span>Available now</span>
+              {visibleProducts.length} pieces <span>Available now</span>
             </div>
             <div className="shop-grid">
-              {products.map((product, index) => (
+              {visibleProducts.map((product, index) => (
                 <ProductCard key={product.id} product={product} index={index} onProduct={onProduct} onAdd={onAdd} />
               ))}
             </div>
@@ -858,7 +874,7 @@ function CartDrawer({
           <>
             <div className="cart-items">
               {cart.map((item, index) => (
-                <div className="cart-item" key={`${item.product.id}-${item.size}`}>
+                <div className="cart-item" key={`${item.product.id}-${item.size}-${index}`}>
                   <img src={item.product.image} alt={item.product.name} />
                   <div className="cart-item-copy">
                     <p>{item.product.category}</p>
@@ -876,7 +892,7 @@ function CartDrawer({
                     </div>
                   </div>
                   <div className="cart-item-price">
-                    <strong>{money(item.product.price * item.quantity)}</strong>
+                    <strong>{item.custom ? 'Quote on request' : money(item.product.price * item.quantity)}</strong>
                     <button onClick={() => onRemove(index)}>Remove</button>
                   </div>
                 </div>
@@ -887,7 +903,12 @@ function CartDrawer({
                 <span>Subtotal</span>
                 <strong>{money(total)}</strong>
               </div>
-              <p>Delivery calculated with your order enquiry.</p>
+              <p>
+                {cart.some((item) => item.custom)
+                  ? 'Custom kits need price confirmation. Submit your request and our team will review it. '
+                  : ''}
+                Delivery calculated with your order enquiry.
+              </p>
               <button className="button button-dark full-button" onClick={onCheckout}>
                 Continue to enquiry <ArrowRight size={16} />
               </button>
@@ -905,6 +926,7 @@ function CartDrawer({
 /* =================== CHECKOUT =================== */
 function Checkout({ total, cart, onClose }: { total: number; cart: CartItem[]; onClose: () => void }) {
   const [sent, setSent] = useState(false);
+  const hasCustom = cart.some((item) => item.custom);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSent(true);
@@ -943,8 +965,9 @@ function Checkout({ total, cart, onClose }: { total: number; cart: CartItem[]; o
           <p>Tell us where to send the pieces. We'll prepare the next step with you.</p>
           <div className="checkout-total">
             <span>Estimated total</span>
-            <strong>{money(total)}</strong>
+            <strong>{hasCustom ? (total > 0 ? `${money(total)} + custom kits on quote` : 'Price on request') : money(total)}</strong>
             <small>{cart.reduce((sum, item) => sum + item.quantity, 0)} pieces selected</small>
+            {hasCustom && <small>Custom kits need price confirmation. Submit your request and our team will review it.</small>}
           </div>
         </div>
         <form onSubmit={submit} className="checkout-form">
