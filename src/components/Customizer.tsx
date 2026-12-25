@@ -1,14 +1,18 @@
 import {
+  Suspense,
+  lazy,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type CSSProperties,
   type ChangeEvent,
-  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
-import { JerseyMockup } from '@/components/JerseyMockup';
+
+/* Three.js is heavy, so the 3D garment loads only when the studio opens. */
+const Jersey3D = lazy(() =>
+  import('@/components/Jersey3D').then((module) => ({ default: module.Jersey3D })),
+);
 import { getSupabaseClient } from '@/lib/supabase';
 import {
   colorName,
@@ -142,18 +146,16 @@ export function KitStudio({
 }) {
   const [config, setConfig] = useState<KitConfig>(defaultConfig);
   const [stepIndex, setStepIndex] = useState(0);
-  /* 0deg = front face, 180deg = back face. Drag the jersey to turn it. */
+  /* 0deg = front view, 180deg = back view. Drag the jersey to orbit it. */
   const [rotation, setRotation] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const [zoom, setZoom] = useState(1);
+  const [resetToken, setResetToken] = useState(0);
   const [activeZone, setActiveZone] = useState<ZoneKey>('body');
   const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
   const [message, setMessage] = useState('');
   const [logoError, setLogoError] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const [added, setAdded] = useState(false);
-
-  const dragRef = useRef({ active: false, startX: 0, startRot: 0, moved: false });
 
   const step = steps[stepIndex].id;
   const view: 'front' | 'back' = rotation >= 90 ? 'back' : 'front';
@@ -199,50 +201,20 @@ export function KitStudio({
   };
 
   const onGarmentZone = (zone: ZoneKey) => {
-    if (dragRef.current.moved) return;
     selectZone(zone);
   };
 
-  /* Drag the garment left or right to turn it between front and back. */
-  const onStagePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.pointerType === 'mouse' && event.button !== 0) return;
-    dragRef.current = { active: true, startX: event.clientX, startRot: rotation, moved: false };
-    setDragging(true);
-  };
-
-  const onStagePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag.active) return;
-    const dx = event.clientX - drag.startX;
-    if (!drag.moved && Math.abs(dx) > 6) {
-      drag.moved = true;
-      /* Capture only after a real drag starts, so a plain tap still reaches the garment part. */
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        /* pointer capture is not available in some browsers; drag still works inside the stage */
-      }
-    }
-    if (drag.moved) setRotation(Math.min(180, Math.max(0, drag.startRot + dx * 0.85)));
-  };
-
-  const endDrag = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = dragRef.current;
-    if (!drag.active) return;
-    drag.active = false;
-    setDragging(false);
-    try {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    } catch {
-      /* ignore */
-    }
-    if (drag.moved) setRotation((value) => (value >= 90 ? 180 : 0));
+  const resetView = () => {
+    setZoom(1);
+    turnTo(0);
+    setResetToken((value) => value + 1);
   };
 
   const resetDesign = () => {
     setConfig(defaultConfig);
     setRotation(0);
     setZoom(1);
+    setResetToken((value) => value + 1);
     setActiveZone('body');
     setMessage('Design reset to the default studio kit.');
     setLogoError('');
@@ -429,45 +401,27 @@ export function KitStudio({
         <div className="studio-preview-panel">
           <div className="studio-preview-top">
             <span className="eyebrow">Garment preview</span>
-            <span className="studio-preview-note">2D vector mockup · drag to turn</span>
+            <span className="studio-preview-note">3D garment · drag to rotate</span>
           </div>
 
-          <div
-            className={`kit-stage ${dragging ? 'dragging' : ''}`}
-            onPointerDown={onStagePointerDown}
-            onPointerMove={onStagePointerMove}
-            onPointerUp={endDrag}
-            onPointerCancel={endDrag}
-          >
+          <div className="kit-stage">
             <div className="kit-stage-glow" aria-hidden="true" />
-            <div className="kit-zoom" style={{ transform: `scale(${zoom})` }}>
-              <div
-                className="kit-flipper"
-                style={{
-                  transform: `rotateY(${-rotation}deg)`,
-                  transition: dragging ? 'none' : 'transform 0.55s cubic-bezier(0.2, 0.7, 0.2, 1)',
-                }}
-              >
-                <div className="kit-face kit-face-front" aria-hidden={view !== 'front'}>
-                  <JerseyMockup
-                    config={config}
-                    view="front"
-                    className="kit-svg"
-                    activeZone={step === 'colors' ? activeZone : null}
-                    onZoneSelect={view === 'front' ? onGarmentZone : undefined}
-                  />
+            <Suspense
+              fallback={
+                <div className="kit-3d-loading" role="status">
+                  Loading 3D garment…
                 </div>
-                <div className="kit-face kit-face-back" aria-hidden={view !== 'back'}>
-                  <JerseyMockup
-                    config={config}
-                    view="back"
-                    className="kit-svg"
-                    activeZone={step === 'colors' ? activeZone : null}
-                    onZoneSelect={view === 'back' ? onGarmentZone : undefined}
-                  />
-                </div>
-              </div>
-            </div>
+              }
+            >
+              <Jersey3D
+                config={config}
+                view={view}
+                zoom={zoom}
+                resetToken={resetToken}
+                activeZone={step === 'colors' ? activeZone : null}
+                onZoneSelect={onGarmentZone}
+              />
+            </Suspense>
           </div>
 
           {/* Parts: the same pick action as tapping the garment */}
@@ -508,7 +462,7 @@ export function KitStudio({
                 <Plus size={14} />
               </button>
             </div>
-            <button type="button" className="ghost-button" onClick={() => { setZoom(1); turnTo(0); }}>
+            <button type="button" className="ghost-button" onClick={resetView}>
               <RotateCcw size={14} /> Reset view
             </button>
           </div>

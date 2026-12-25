@@ -293,6 +293,15 @@ export function sanitizeSvg(markup: string): string | null {
         }
       }
     });
+    /* Some exports have only a viewBox. The 3D logo texture needs a pixel size. */
+    if (!root.getAttribute('width') || !root.getAttribute('height')) {
+      const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+      const boxWidth = box.length === 4 && box[2] > 0 ? box[2] : 512;
+      const boxHeight = box.length === 4 && box[3] > 0 ? box[3] : 512;
+      const scale = Math.min(1, 512 / Math.max(boxWidth, boxHeight));
+      root.setAttribute('width', String(Math.round(boxWidth * scale)));
+      root.setAttribute('height', String(Math.round(boxHeight * scale)));
+    }
     const serialized = new XMLSerializer().serializeToString(root);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
   } catch {

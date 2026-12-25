@@ -151,3 +151,24 @@ PREVIEW_ADMIN_EMAIL=
 PREVIEW_ADMIN_PASSWORD_HASH=
 VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 ```
+
+## 2026-12-25 — Collection section + real 3D jersey
+
+### Collection + editorial section (home page)
+- `featured-row` background is now `#050505`; four-column grid kept; cards use `object-fit: contain`, a soft shadow, a 4:3 frame and a 6px upward hover lift with a small image scale.
+- Card meta now shows the collection line, jersey name, edition (`tag · 2026`) and the existing price.
+- Lookbook now uses four existing images in an asymmetric grid: small left, large centre, small upper right, supporting lower right.
+- `src/components/Reveal.tsx` adds an IntersectionObserver staggered reveal (centre 0ms, left 160ms, upper right 300ms, lower right 440ms); it is disabled for `prefers-reduced-motion`.
+- No header, hero, footer, gallery, routing or global token changes.
+
+### 3D jersey (kit studio)
+- New `src/lib/garment.ts`: lofted garment body with volume, shoulder yoke, modelled sleeves, cuffs, collar tube and curved print patches; woven bump texture; pattern and print textures.
+- New `src/components/Jersey3D.tsx` (lazy-loaded, three.js / R3F / drei): studio lighting, contact shadow, OrbitControls drag orbit and zoom, front/back camera transition, tap a part to select it, WebGL fallback to the 2D mockup.
+- Existing studio layout, controls, steps, palette, patterns, personalization, save and cart are unchanged. Front/back and zoom buttons still drive the preview; reset view resets the camera.
+- SVG logos without `width`/`height` now get a pixel size in `sanitizeSvg`, so they load as 3D textures.
+
+### Checks (local dev, Chromium)
+- `npm run typecheck`, `npm run lint`, `npm run build` pass.
+- Desktop 1440: 4 collection columns, `#050505` background, 4 images load with `contain`; lookbook cells at the intended asymmetric positions; all four reveals fire.
+- Mobile 390: no horizontal overflow (375 vs 390), collection stacks, studio canvas renders, custom kit still adds to the cart.
+- Studio: part colour change (sleeves only), pattern change (hoops), drag orbit, front/back, reset view, name `ABEBE` and number `9` on the back, PNG and SVG logo on the left chest.

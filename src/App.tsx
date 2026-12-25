@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KitStudio } from '@/components/Customizer';
 import { Gallery, GalleryDetail } from '@/components/Gallery';
+import { Reveal } from '@/components/Reveal';
 import { sizeSummary, type CustomDesign } from '@/lib/studio';
 import {
   ArrowDownRight,
@@ -418,8 +419,9 @@ function Home({
               </div>
               <div className="card-meta">
                 <div>
+                  <p className="card-club">{product.category}</p>
                   <h3>{product.name}</h3>
-                  <p>{product.category}</p>
+                  <p className="card-edition">{product.tag} · 2026</p>
                 </div>
                 <strong>{money(product.price)}</strong>
               </div>
@@ -445,21 +447,18 @@ function Home({
           <p>Editorial moments from the 2026 collection — jerseys styled in real-world settings, built for movement and identity.</p>
         </div>
         <div className="lookbook-grid">
-          <div className="lookbook-cell lb-tall">
+          <Reveal className="lookbook-cell lb-center" delay={0}>
             <img src="/assets/images/fe0a426b7e49e9a4c69c8f9f69d1c1fa.webp" alt="Kenean football team in black match jerseys" />
-          </div>
-          <div className="lookbook-cell lb-wide">
-            <img src="/assets/images/753b0aff971bdf7542f0b529ba4bb665.webp" alt="Kenean team portrait in blue tracksuits" />
-          </div>
-          <div className="lookbook-cell lb-square">
-            <img src="/assets/images/bbb.jpg" alt="Kenean brand mark" />
-          </div>
-          <div className="lookbook-cell lb-offset">
-            <img src="/assets/images/d52b87f05ff163606e4a9dbf8674b719.webp" alt="Kenean team walking in blue tracksuits" />
-          </div>
-          <div className="lookbook-cell lb-mid">
+          </Reveal>
+          <Reveal className="lookbook-cell lb-left" delay={160}>
             <img src="/assets/images/07355e7eb5d7861fa564565173e970c0.webp" alt="Kenean team in white match jerseys" />
-          </div>
+          </Reveal>
+          <Reveal className="lookbook-cell lb-top-right" delay={300}>
+            <img src="/assets/images/753b0aff971bdf7542f0b529ba4bb665.webp" alt="Kenean team portrait in blue tracksuits" />
+          </Reveal>
+          <Reveal className="lookbook-cell lb-bottom-right" delay={440}>
+            <img src="/assets/images/d52b87f05ff163606e4a9dbf8674b719.webp" alt="Kenean team walking in blue tracksuits" />
+          </Reveal>
         </div>
       </section>
 
