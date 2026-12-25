@@ -25,6 +25,8 @@ It is not part of the website build.
   (`b434ad67`, "Initial commit"). Push works through Git Bash credentials.
 - Vercel: both connected accounts (`vercel_mutic-scove`, `vercel_kanagi-tally`) return
   `403 invalidToken` on every call. **Deployment is blocked until Vercel is re-authorized.**
+  (Resolved later the same day: the account `vercel_lagend-caste` works. See the deployment
+  section below.)
 - Local folder was not a Git clone. A local Git repo was initialized and the
   original state committed as `e882035`.
 
@@ -65,6 +67,44 @@ It is not part of the website build.
     QR SVG renders inside a white quiet zone.
   - Console: no errors (only the React DevTools info line).
 
+## Studio refinement — Nike By You-style workflow (2026-12-25, commit `e6eebb2`)
+
+- Part-first colors: tap a part on the jersey (body, sleeves, collar, shoulder panels, side
+  panels) to select it. The selected part gets a dashed outline and its own color panel.
+  The same parts are listed in a parts row under the preview. Only the chosen part changes.
+- Turnable preview: drag the garment left or right to turn it between front and back; the
+  front/back buttons still work. Left/right drag snaps to the nearest side on release.
+- Preview controls: draggable turn, front/back, zoom, reset view, design strip with design
+  name, cut, pattern, total pieces and a Review shortcut. The preview panel is sticky on desktop.
+- Steps: progress bar added; patterns grouped (Minimal, Classic, Geometric, Tonal, Performance);
+  selected cards show a check mark; quick palettes show the active palette.
+- Personalization: focusing player name/number turns the jersey to the back; team name turns
+  it to the front; logo placement also turns the jersey.
+- Existing homepage, hero, story, shop, gallery and 3D code were not changed in this stage.
+- Checks: typecheck, lint, build pass. Browser checks at 1440px and 390px (no horizontal
+  overflow): garment tap selected Sleeves and showed 2 outline paths; Red changed only the
+  sleeves (torso navy, collar gold stayed); simulated drag rotated the mockup to the back
+  (`rotateY(-180deg)`, Back pressed, `aria-hidden` switched); back collar tap selected Collar;
+  Classic stripes selected in the grouped list; ABEBE / 9 rendered on the back and the
+  view flipped on input focus; review rows and add-to-cart bag line correct; no console errors.
+
+## Vercel Preview deployment (2026-12-25)
+
+- Vercel connection works again (account `vercel_lagend-caste`). The project linked to
+  repo `elitewebdesigners1-design/kenansportswear` is `kenansportwear-main`
+  (`prj_VwIYFiHABTBavPjd8nBGyLQ4TNYL`). No project named `kenansportswear` exists in this account.
+- Preview deployment: `dpl_Eyrt1Lw5uJEvXRYk2gmBuWvk4cgb`, branch `preview/dark-storefront`,
+  commit `e6eebb2`, target `null` (Preview, not Production), state `READY`.
+- Preview URL: https://kenansportwear-main-git-preview-dark-storefront-mathias-a939.vercel.app
+  (direct: https://kenansportwear-main-njitnh0o1-mathias-a939.vercel.app)
+- The Vercel team protects preview URLs with Vercel Authentication (`ssoProtection:
+  all_except_custom_domains`). Opening the preview URL needs the Vercel login of the project
+  owner (`elitewebdesigners1@gmail.com`). An anonymous request gets a 302 to Vercel login.
+  The deployed page was therefore not viewed in an anonymous browser; local browser checks
+  cover the same commit. Production was not deployed or changed.
+- To make a preview public, disable Vercel Authentication for preview deployments in the
+  Vercel project settings (not changed here).
+
 ## Blocked / not implemented
 
 - **Gemini AI designer (stage 6)**: not implemented. Needs a server route + `GEMINI_API_KEY`.
@@ -73,7 +113,7 @@ It is not part of the website build.
 - **OTP + resend (stage 8)**: not implemented. Needs DB and server route.
 - **Preview email inbox (stage 9)**: not implemented. Needs DB and admin auth.
 - **Admin dashboard + order tracking (stage 10)**: not implemented. Needs DB + auth + server.
-- **Vercel preview deployment (stage 15)**: blocked by Vercel `403 invalidToken`.
+- **Public preview link**: preview URL is behind Vercel login (see above).
 - **Gallery admin CRUD**: not implemented (no admin auth/DB). Gallery is read-only from
   `src/lib/gallery.ts` with real project photos.
 - **Product detail modal**: dark shell was fixed, but the modal's 3 gallery images still repeat
@@ -83,8 +123,8 @@ It is not part of the website build.
 
 ## Next steps (in order)
 
-1. Reconnect Vercel in Freebuff (both accounts show invalid token), then deploy
-   `preview/dark-storefront` as a Preview deployment (never production).
+1. Open the preview URL with the Vercel owner login, or disable Vercel Authentication
+   for preview deployments if a public link is wanted.
 2. Create an isolated preview Supabase project (separate from production) and set:
    `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, server-only `SUPABASE_SERVICE_ROLE_KEY`.
 3. Add the preview backend as Vercel Functions (`api/`) with `DEMO_MODE=true`:
