@@ -189,3 +189,11 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 
 ### Ordering backend — still blocked
 - No backend, database, email provider or admin credentials exist in the repo or the Vercel project. No Supabase URL/key, no email API key, no admin login. Real order persistence, email OTP and the admin dashboard cannot be built or tested until these are provided. The cart checkout remains an honest enquiry form.
+
+## 2026-12-26 — 3D jersey construction pass
+
+- Sleeves: shorter short sleeve with a fuller opening; long sleeve tapers to the wrist; flatter sleeve depth; sleeve root moved up into the shoulder.
+- Shoulders: slightly wider shoulder profile so the sleeve emerges from the shoulder line.
+- Added geometry seams that follow the garment: shoulder/yoke seam, side seams, armhole seams, cuff join seams, hem band plus two hem stitch lines.
+- Seam thread tone adapts to the cloth: darker on light cloth, lighter on dark cloth.
+- Checked in Chromium at 552 wide: default navy, Royal & White and long sleeve back view. Typecheck, lint and build pass. Studio layout and controls unchanged.

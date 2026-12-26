@@ -4,7 +4,12 @@ import { ContactShadows, OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   buildCuff,
+  buildHemBand,
   buildSidePanel,
+  buildSleeveSeamRing,
+  buildTorsoRingSeam,
+  buildTorsoVerticalSeam,
+  buildYokeSeam,
   buildSleeve,
   buildSleeveCap,
   buildSleevePatch,
@@ -189,6 +194,24 @@ function Jersey({
     [],
   );
 
+  /* Manufactured details: hem band, hem stitch, shoulder seam, side seams, armhole and cuff seams. */
+  const hemBandGeometry = useMemo(() => buildHemBand(), []);
+  const hemStitchGeometry = useMemo(() => buildTorsoRingSeam(0.044, 0.009, 0.006), []);
+  const hemStitchUpperGeometry = useMemo(() => buildTorsoRingSeam(0.062, 0.0085, 0.0045), []);
+  const yokeSeamGeometry = useMemo(() => buildYokeSeam(), []);
+  const sideStitchGeometry = useMemo(
+    () => [buildTorsoVerticalSeam(0, 0.03, 0.985, 0.008, 0.005), buildTorsoVerticalSeam(0.5, 0.03, 0.985, 0.008, 0.005)],
+    [],
+  );
+  const armholeSeamGeometry = useMemo(
+    () => [buildSleeveSeamRing(-1, long, 0.18, 0.005), buildSleeveSeamRing(1, long, 0.18, 0.005)],
+    [long],
+  );
+  const cuffSeamGeometry = useMemo(
+    () => [buildSleeveSeamRing(-1, long, 0.895, 0.005), buildSleeveSeamRing(1, long, 0.895, 0.005)],
+    [long],
+  );
+
   const bodyTexture = useMemo(
     () => createBodyTexture(config),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -262,6 +285,18 @@ function Jersey({
   useEffect(() => () => numberTexture?.dispose(), [numberTexture]);
   useEffect(() => () => teamTexture?.dispose(), [teamTexture]);
   useEffect(() => () => brandTexture?.dispose(), [brandTexture]);
+
+  /* Seam thread contrasts with the panel it joins: darker on light cloth, lighter on dark cloth. */
+  const seamTone = (hex: string) => {
+    const color = new THREE.Color(hex);
+    const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+    if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.16);
+    else color.multiplyScalar(0.66);
+    return color;
+  };
+  const bodySeam = useMemo(() => seamTone(config.body), [config.body]);
+  const sleeveSeam = useMemo(() => seamTone(config.sleeves), [config.sleeves]);
+  const yokeSeamColor = useMemo(() => { const c = new THREE.Color(config.shoulders); const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return lum > 0.35 ? seamTone(config.body) : seamTone(config.shoulders); }, [config.shoulders, config.body]);
 
   /* Print areas follow the garment curve. */
   const nameGeometry = useMemo(() => buildTorsoPatch(BACK_U + 0.11, BACK_U - 0.11, 0.69, 0.805), []);
@@ -367,6 +402,36 @@ function Jersey({
         </mesh>
       ))}
 
+      {/* Hem band and hem stitch */}
+      <mesh geometry={hemBandGeometry} castShadow receiveShadow onClick={pick('body')} {...hover}>
+        <meshStandardMaterial
+          color={config.body}
+          bumpMap={weaveTexture}
+          bumpScale={0.004}
+          roughness={0.8}
+          metalness={0.02}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      <mesh geometry={hemStitchGeometry}>
+        <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
+      </mesh>
+      <mesh geometry={hemStitchUpperGeometry}>
+        <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
+      </mesh>
+
+      {/* Shoulder seam where the yoke meets the body */}
+      <mesh geometry={yokeSeamGeometry}>
+        <meshStandardMaterial color={yokeSeamColor} roughness={0.92} metalness={0} />
+      </mesh>
+
+      {/* Side seams */}
+      {sideStitchGeometry.map((geometry, index) => (
+        <mesh key={`side-seam-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
+        </mesh>
+      ))}
+
       {/* Sleeves, cuff bands and inner cuff caps */}
       {sleeveGeometry.map((geometry, index) => (
         <mesh
@@ -404,6 +469,20 @@ function Jersey({
       {sleeveCapGeometry.map((geometry, index) => (
         <mesh key={`cap-${index}`} geometry={geometry}>
           <meshStandardMaterial color="#0c0d0f" roughness={0.9} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      {/* Armhole seams where each sleeve joins the shoulder */}
+      {armholeSeamGeometry.map((geometry, index) => (
+        <mesh key={`armhole-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={sleeveSeam} roughness={0.92} metalness={0} />
+        </mesh>
+      ))}
+
+      {/* Cuff join seams */}
+      {cuffSeamGeometry.map((geometry, index) => (
+        <mesh key={`cuff-seam-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={sleeveSeam} roughness={0.92} metalness={0} />
         </mesh>
       ))}
 

@@ -17,9 +17,9 @@ const TORSO_PROFILE: ProfileKey[] = [
   { t: 0.16, y: -0.88, rx: 0.598, rz: 0.282 },
   { t: 0.44, y: -0.34, rx: 0.625, rz: 0.305 },
   { t: 0.66, y: 0.16, rx: 0.678, rz: 0.33 },
-  { t: 0.84, y: 0.56, rx: 0.742, rz: 0.332 },
-  { t: 0.95, y: 0.78, rx: 0.798, rz: 0.318 },
-  { t: 1, y: 0.9, rx: 0.782, rz: 0.29 },
+  { t: 0.84, y: 0.56, rx: 0.752, rz: 0.335 },
+  { t: 0.95, y: 0.79, rx: 0.818, rz: 0.322 },
+  { t: 1, y: 0.9, rx: 0.8, rz: 0.292 },
 ];
 
 const smoothstep = (x: number) => x * x * (3 - 2 * x);
@@ -94,10 +94,10 @@ export function collarCurve(): THREE.CatmullRomCurve3 {
 
 /* ---------------- Sleeves ---------------- */
 
-const sleeveStart = (side: number) => new THREE.Vector3(side * 0.56, 0.72, 0);
-const sleeveControl = (side: number) => new THREE.Vector3(side * 0.98, 0.46, 0.02);
+const sleeveStart = (side: number) => new THREE.Vector3(side * 0.6, 0.7, 0);
+const sleeveControl = (side: number) => new THREE.Vector3(side * 0.99, 0.44, 0.02);
 const sleeveEnd = (side: number, long: boolean) =>
-  long ? new THREE.Vector3(side * 1.2, -0.6, 0.02) : new THREE.Vector3(side * 1.13, -0.04, 0.02);
+  long ? new THREE.Vector3(side * 1.18, -0.66, 0.02) : new THREE.Vector3(side * 1.09, -0.14, 0.02);
 
 function bezier(side: number, long: boolean, s: number) {
   const a = sleeveStart(side);
@@ -124,7 +124,8 @@ function sleeveTangent(side: number, long: boolean, s: number) {
 }
 
 function sleeveRadius(long: boolean, s: number) {
-  return 0.242 - (long ? 0.112 : 0.072) * s;
+  /* Short sleeves keep a fuller opening. Long sleeves taper to the wrist. */
+  return 0.238 - (long ? 0.112 : 0.04) * s;
 }
 
 export function sleevePoint(
@@ -143,7 +144,7 @@ export function sleevePoint(
   target
     .copy(center)
     .addScaledVector(inPlane, Math.cos(theta) * radius)
-    .addScaledVector(normal, Math.sin(theta) * radius * 0.7);
+    .addScaledVector(normal, Math.sin(theta) * radius * 0.64);
   return target;
 }
 
@@ -273,6 +274,75 @@ export function buildSleeveCap(side: number, long: boolean) {
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
   return geometry;
+}
+
+/* Hem band and stitching lines. All of them follow the garment surface. */
+export const buildHemBand = () =>
+  buildGrid(torsoPoint, 128, 5, 0, 1, 0, 0.034, 0.006);
+
+function torsoOutward(u: number, v: number, offset: number) {
+  const p = torsoPoint(u, v, new THREE.Vector3());
+  const out = new THREE.Vector3(p.x, 0, p.z).normalize();
+  return p.addScaledVector(out, offset);
+}
+
+export function buildTorsoRingSeam(v: number, offset = 0.008, radius = 0.0042) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < 128; i += 1) points.push(torsoOutward(i / 128, v, offset));
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, true, 'centripetal'),
+    200,
+    radius,
+    6,
+    true,
+  );
+}
+
+export function buildTorsoVerticalSeam(u: number, v0 = 0.03, v1 = 0.985, offset = 0.008, radius = 0.004) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= 40; i += 1) {
+    points.push(torsoOutward(u, v0 + ((v1 - v0) * i) / 40, offset));
+  }
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, false, 'centripetal'),
+    84,
+    radius,
+    6,
+    false,
+  );
+}
+
+export function buildYokeSeam(offset = 0.009, radius = 0.0055) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < 128; i += 1) {
+    const p = yokePoint(i / 128, 0.06, new THREE.Vector3());
+    const out = new THREE.Vector3(p.x, 0, p.z).normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, true, 'centripetal'),
+    200,
+    radius,
+    6,
+    true,
+  );
+}
+
+export function buildSleeveSeamRing(side: number, long: boolean, s: number, radius = 0.0042) {
+  const points: THREE.Vector3[] = [];
+  const center = bezier(side, long, s);
+  for (let i = 0; i < 48; i += 1) {
+    const p = sleevePoint(side, long, s, (i / 48) * TAU, new THREE.Vector3());
+    const out = p.clone().sub(center).normalize();
+    points.push(p.addScaledVector(out, 0.006));
+  }
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, true, 'centripetal'),
+    96,
+    radius,
+    6,
+    true,
+  );
 }
 
 /* Curved print area that follows the garment surface. */
