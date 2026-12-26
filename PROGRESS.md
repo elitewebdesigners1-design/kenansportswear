@@ -172,3 +172,20 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Desktop 1440: 4 collection columns, `#050505` background, 4 images load with `contain`; lookbook cells at the intended asymmetric positions; all four reveals fire.
 - Mobile 390: no horizontal overflow (375 vs 390), collection stacks, studio canvas renders, custom kit still adds to the cart.
 - Studio: part colour change (sleeves only), pattern change (hoops), drag orbit, front/back, reset view, name `ABEBE` and number `9` on the back, PNG and SVG logo on the left chest.
+
+## 2026-12-26 — Studio tools + production release
+
+### Added in the kit studio
+- Side view button next to Front and Back; the camera turns on a smooth arc.
+- Full-screen button on the preview panel (Fullscreen API on the panel).
+- Real studio search (kits, products, patterns, colours, fonts, parts). Results apply directly and open the matching step; clear button and empty state.
+- Hex colour input and recent colours row on the active part colour control.
+- Undo and redo for every design change, next to Reset design.
+- Product detail page now shows the one real product photo instead of three repeated copies.
+
+### Checked in local Chromium (1440)
+- Side view, search ("geometric" returns the geometric group patterns and applies one), hex `#00A3FF`, recent colour appears, undo returns Navy, redo returns the hex colour.
+- Full screen could not be confirmed in the automated browser (the Fullscreen API needs a real user gesture); it is wired to the preview panel.
+
+### Ordering backend — still blocked
+- No backend, database, email provider or admin credentials exist in the repo or the Vercel project. No Supabase URL/key, no email API key, no admin login. Real order persistence, email OTP and the admin dashboard cannot be built or tested until these are provided. The cart checkout remains an honest enquiry form.

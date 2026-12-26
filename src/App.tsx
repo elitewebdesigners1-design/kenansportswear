@@ -687,16 +687,10 @@ function ProductDetail({
             <ArrowLeft size={15} /> Back to collection
           </button>
           <div className="detail-layout">
-            {/* LEFT: stacked large images */}
+            {/* LEFT: one real product photograph (no repeated fake views) */}
             <div className="detail-gallery">
               <div className="gallery-img">
-                <img src={product.image} alt={`${product.name} on model`} />
-              </div>
-              <div className="gallery-img short">
-                <img src={product.image} alt={`${product.name} detail`} />
-              </div>
-              <div className="gallery-img short">
-                <img src={product.image} alt={`${product.name} studio flat`} />
+                <img src={product.image} alt={product.name} />
               </div>
             </div>
 

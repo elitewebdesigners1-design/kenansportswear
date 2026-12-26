@@ -27,6 +27,7 @@ import { JerseyMockup } from '@/components/JerseyMockup';
 */
 
 const HOME = new THREE.Vector3(1.12, 0.5, 3.9);
+const HOME_SIDE = new THREE.Vector3(3.85, 0.5, 1.15);
 const HOME_BACK = new THREE.Vector3(-1.12, 0.5, -3.9);
 const FRONT_U = 0.25;
 const BACK_U = 0.75;
@@ -38,9 +39,11 @@ function vSpanFor(uSpan: number, aspect: number) {
   return (uSpan * CIRCUMFERENCE) / Math.max(0.15, aspect) / GARMENT_HEIGHT;
 }
 
+export type StudioView = 'front' | 'side' | 'back';
+
 type Props = {
   config: KitConfig;
-  view: 'front' | 'back';
+  view: StudioView;
   zoom: number;
   activeZone?: ZoneKey | null;
   onZoneSelect?: (zone: ZoneKey) => void;
@@ -63,7 +66,7 @@ function CameraRig({
   zoom,
   resetToken,
 }: {
-  view: 'front' | 'back';
+  view: StudioView;
   zoom: number;
   resetToken: number;
 }) {
@@ -80,7 +83,7 @@ function CameraRig({
   });
 
   useEffect(() => {
-    const home = view === 'back' ? HOME_BACK : HOME;
+    const home = view === 'back' ? HOME_BACK : view === 'side' ? HOME_SIDE : HOME;
     const state = motion.current;
     const distanceScale = 1 / zoom;
     state.azimuth = Math.atan2(camera.position.x, camera.position.z);
@@ -481,7 +484,7 @@ export function Jersey3D(props: Props) {
   if (!supported) {
     return (
       <div className="kit-3d kit-3d-fallback">
-        <JerseyMockup config={props.config} view={props.view} className="kit-svg" />
+        <JerseyMockup config={props.config} view={props.view === 'back' ? 'back' : 'front'} className="kit-svg" />
         <p className="kit-3d-note" role="status">
           This browser does not support WebGL. The 2D preview is shown instead.
         </p>

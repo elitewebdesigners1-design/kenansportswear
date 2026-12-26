@@ -3,11 +3,28 @@ import {
   lazy,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type ChangeEvent,
 } from 'react';
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, RotateCcw, ShoppingBag, Trash2, Upload } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Plus,
+  Redo2,
+  RotateCcw,
+  Search,
+  ShoppingBag,
+  Trash2,
+  Undo2,
+  Upload,
+  X,
+} from 'lucide-react';
 
 /* Three.js is heavy, so the 3D garment loads only when the studio opens. */
 const Jersey3D = lazy(() =>
@@ -89,12 +106,23 @@ function ColorControl({
   value,
   onChange,
   large = false,
+  recent,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   large?: boolean;
+  recent?: string[];
 }) {
+  const [hex, setHex] = useState(value.toUpperCase());
+  useEffect(() => {
+    setHex(value.toUpperCase());
+  }, [value]);
+  const applyHex = () => {
+    const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+    if (match) onChange(`#${match[1].toUpperCase()}`);
+    else setHex(value.toUpperCase());
+  };
   return (
     <fieldset className={`zone-color ${large ? 'zone-color-large' : ''}`}>
       <legend>
@@ -131,6 +159,42 @@ function ColorControl({
           <span>Custom</span>
         </label>
       </div>
+      <div className="color-inputs">
+        <label className="hex-control">
+          <span>Hex</span>
+          <input
+            value={hex}
+            onChange={(event) => setHex(event.target.value.toUpperCase())}
+            onBlur={applyHex}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                event.preventDefault();
+                applyHex();
+              }
+            }}
+            maxLength={7}
+            spellCheck={false}
+            aria-label={`${label} hex code`}
+          />
+        </label>
+        {recent && recent.length > 0 && (
+          <div className="recent-colors" role="group" aria-label={`Recent ${label} colors`}>
+            <span>Recent</span>
+            {recent.map((item) => (
+              <button
+                key={item}
+                type="button"
+                title={colorName(item)}
+                aria-label={`${label}: recent ${colorName(item)}`}
+                aria-pressed={value.toUpperCase() === item.toUpperCase()}
+                className={`swatch ${value.toUpperCase() === item.toUpperCase() ? 'selected' : ''}`}
+                style={{ background: item }}
+                onClick={() => onChange(item)}
+              />
+            ))}
+          </div>
+        )}
+      </div>
     </fieldset>
   );
 }
@@ -146,19 +210,26 @@ export function KitStudio({
 }) {
   const [config, setConfig] = useState<KitConfig>(defaultConfig);
   const [stepIndex, setStepIndex] = useState(0);
-  /* 0deg = front view, 180deg = back view. Drag the jersey to orbit it. */
+  /* 0deg = front view, 90deg = side view, 180deg = back view. Drag the jersey to orbit it. */
   const [rotation, setRotation] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [resetToken, setResetToken] = useState(0);
   const [activeZone, setActiveZone] = useState<ZoneKey>('body');
+  const [recentColors, setRecentColors] = useState<string[]>([]);
+  const [query, setQuery] = useState('');
+  const [fullscreen, setFullscreen] = useState(false);
   const [savedDesigns, setSavedDesigns] = useState<SavedDesign[]>([]);
   const [message, setMessage] = useState('');
   const [logoError, setLogoError] = useState('');
   const [logoBusy, setLogoBusy] = useState(false);
   const [added, setAdded] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const undoStack = useRef<KitConfig[]>([]);
+  const redoStack = useRef<KitConfig[]>([]);
+  const [historyTick, setHistoryTick] = useState(0);
 
   const step = steps[stepIndex].id;
-  const view: 'front' | 'back' = rotation >= 90 ? 'back' : 'front';
+  const view: 'front' | 'side' | 'back' = rotation >= 135 ? 'back' : rotation >= 45 ? 'side' : 'front';
   const product = products.find((item) => item.id === config.productId) ?? products[0];
   const kitStyle = getKitStyle(config.kitStyleId);
   const pattern = getPattern(config.pattern);
@@ -166,13 +237,63 @@ export function KitStudio({
   const quantity = totalQuantity(config.sizes);
   const sizesText = sizeSummary(config.sizes);
   const activePartLabel = zones.find((zone) => zone.key === activeZone)?.label ?? 'Main body';
+  const canUndo = historyTick >= 0 && undoStack.current.length > 0;
+  const canRedo = historyTick >= 0 && redoStack.current.length > 0;
 
   const update = (patch: Partial<KitConfig>) => {
+    undoStack.current = [...undoStack.current.slice(-49), config];
+    redoStack.current = [];
     setConfig((current) => ({ ...current, ...patch }));
     setAdded(false);
+    setHistoryTick((value) => value + 1);
   };
 
-  const turnTo = (target: 0 | 180) => setRotation(target);
+  const undo = () => {
+    const previous = undoStack.current.pop();
+    if (!previous) return;
+    redoStack.current.push(config);
+    setConfig(previous);
+    setAdded(false);
+    setHistoryTick((value) => value + 1);
+    setMessage('Last change undone.');
+  };
+
+  const redo = () => {
+    const next = redoStack.current.pop();
+    if (!next) return;
+    undoStack.current.push(config);
+    setConfig(next);
+    setAdded(false);
+    setHistoryTick((value) => value + 1);
+    setMessage('Change restored.');
+  };
+
+  const rememberColor = (value: string) =>
+    setRecentColors((list) => [
+      value.toUpperCase(),
+      ...list.filter((item) => item.toUpperCase() !== value.toUpperCase()),
+    ].slice(0, 8));
+
+  const turnTo = (target: 0 | 90 | 180) => setRotation(target);
+
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    const panel = panelRef.current;
+    if (panel?.requestFullscreen) {
+      void panel.requestFullscreen().catch(() => setMessage('Full screen is not available in this browser.'));
+    } else {
+      setMessage('Full screen is not available in this browser.');
+    }
+  };
+
+  useEffect(() => {
+    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    return () => document.removeEventListener('fullscreenchange', onFullscreenChange);
+  }, []);
 
   const applyPalette = (name: string) => {
     const palette = palettes.find((item) => item.name === name);
@@ -192,7 +313,47 @@ export function KitStudio({
   const isPaletteActive = (palette: Palette) =>
     PALETTE_KEYS.every((key) => palette[key].toUpperCase() === config[key].toUpperCase());
 
-  const setZone = (zone: ZoneKey, value: string) => update({ [zone]: value } as Partial<KitConfig>);
+  const setZone = (zone: ZoneKey, value: string) => {
+    update({ [zone]: value } as Partial<KitConfig>);
+    rememberColor(value);
+  };
+
+  /* Studio search: real products, kits, patterns, colours, fonts and parts. */
+  type SearchHit = { id: string; kind: string; label: string; hint: string; swatch?: string; apply: () => void };
+  const searchHits: SearchHit[] = [];
+  const q = query.trim().toLowerCase();
+  if (q.length >= 2) {
+    kitStyles.forEach((style) => {
+      if (`${style.label} ${style.detail} kit cut`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `style-${style.id}`, kind: 'Kit', label: style.label, hint: style.detail, apply: () => { update({ kitStyleId: style.id }); setStepIndex(0); } });
+      }
+    });
+    products.forEach((item) => {
+      if (`${item.name} ${item.category} product`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `product-${item.id}`, kind: 'Product', label: item.name, hint: item.category, apply: () => { update({ productId: item.id }); setStepIndex(0); } });
+      }
+    });
+    patterns.forEach((item) => {
+      if (`${item.label} ${item.group} pattern`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `pattern-${item.id}`, kind: 'Pattern', label: item.label, hint: item.group, apply: () => { update({ pattern: item.id as PatternId }); setStepIndex(2); } });
+      }
+    });
+    colorOptions.forEach((option) => {
+      if (`${option.name} ${option.hex} colour color`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `color-${option.hex}`, kind: 'Colour', label: option.name, hint: `${activePartLabel} · ${option.hex}`, swatch: option.hex, apply: () => { setZone(activeZone, option.hex); setStepIndex(COLOR_STEP); } });
+      }
+    });
+    fonts.forEach((item) => {
+      if (`${item.label} font number name`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `font-${item.id}`, kind: 'Font', label: item.label, hint: 'Name and number font', apply: () => { update({ font: item.id as FontId }); setStepIndex(3); } });
+      }
+    });
+    zones.forEach((zone) => {
+      if (`${zone.label} part collar sleeve`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Edit ${zone.label.toLowerCase()} colour`, apply: () => { setActiveZone(zone.key); setStepIndex(COLOR_STEP); } });
+      }
+    });
+  }
 
   /* Pick a part on the jersey or in the parts row. It opens the color step. */
   const selectZone = (zone: ZoneKey) => {
@@ -211,6 +372,9 @@ export function KitStudio({
   };
 
   const resetDesign = () => {
+    undoStack.current = [];
+    redoStack.current = [];
+    setHistoryTick((value) => value + 1);
     setConfig(defaultConfig);
     setRotation(0);
     setZoom(1);
@@ -398,10 +562,15 @@ export function KitStudio({
 
       <div className="studio-workspace">
         {/* ---------- Garment preview ---------- */}
-        <div className="studio-preview-panel">
+        <div className="studio-preview-panel" ref={panelRef}>
           <div className="studio-preview-top">
             <span className="eyebrow">Garment preview</span>
-            <span className="studio-preview-note">3D garment · drag to rotate</span>
+            <div className="preview-top-actions">
+              <span className="studio-preview-note">3D garment · drag to rotate</span>
+              <button type="button" className="ghost-button preview-full" onClick={toggleFullscreen} aria-pressed={fullscreen}>
+                {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />} {fullscreen ? 'Exit' : 'Full screen'}
+              </button>
+            </div>
           </div>
 
           <div className="kit-stage">
@@ -449,6 +618,9 @@ export function KitStudio({
               <button type="button" className={view === 'front' ? 'active' : ''} aria-pressed={view === 'front'} onClick={() => turnTo(0)}>
                 Front
               </button>
+              <button type="button" className={view === 'side' ? 'active' : ''} aria-pressed={view === 'side'} onClick={() => turnTo(90)}>
+                Side
+              </button>
               <button type="button" className={view === 'back' ? 'active' : ''} aria-pressed={view === 'back'} onClick={() => turnTo(180)}>
                 Back
               </button>
@@ -491,13 +663,65 @@ export function KitStudio({
               </p>
               <h2>{steps[stepIndex].label}</h2>
             </div>
-            <button type="button" className="ghost-button" onClick={resetDesign}>
-              <RotateCcw size={14} /> Reset design
-            </button>
+            <div className="step-head-actions">
+              <button type="button" className="ghost-button icon-button" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={undo}>
+                <Undo2 size={14} />
+              </button>
+              <button type="button" className="ghost-button icon-button" aria-label="Redo last change" title="Redo" disabled={!canRedo} onClick={redo}>
+                <Redo2 size={14} />
+              </button>
+              <button type="button" className="ghost-button" onClick={resetDesign}>
+                <RotateCcw size={14} /> Reset design
+              </button>
+            </div>
           </div>
 
           <div className="step-progress" aria-hidden="true">
             <i style={{ width: `${((stepIndex + 1) / totalSteps) * 100}%` }} />
+          </div>
+
+          <div className="studio-search">
+            <label className="studio-search-box">
+              <Search size={14} />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search kits, patterns, colours, fonts"
+                aria-label="Search studio options"
+              />
+              {query && (
+                <button type="button" className="search-clear" aria-label="Clear search" onClick={() => setQuery('')}>
+                  <X size={13} />
+                </button>
+              )}
+            </label>
+            {q.length >= 2 && (
+              <div className="studio-search-results">
+                {searchHits.length === 0 ? (
+                  <p className="search-empty">No match for "{query.trim()}". Try a kit, pattern, colour or font.</p>
+                ) : (
+                  searchHits.slice(0, 12).map((hit) => (
+                    <button
+                      key={hit.id}
+                      type="button"
+                      className="search-hit"
+                      onClick={() => {
+                        hit.apply();
+                        setQuery('');
+                      }}
+                    >
+                      {hit.swatch ? <i style={{ background: hit.swatch }} aria-hidden="true" /> : null}
+                      <span>
+                        <strong>{hit.label}</strong>
+                        <small>
+                          {hit.kind} · {hit.hint}
+                        </small>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
 
           <ol className="step-track" aria-label="Design steps">
@@ -589,6 +813,7 @@ export function KitStudio({
                     label={`${activePartLabel} color`}
                     value={config[activeZone]}
                     onChange={(value) => setZone(activeZone, value)}
+                    recent={recentColors}
                     large
                   />
                 </div>
