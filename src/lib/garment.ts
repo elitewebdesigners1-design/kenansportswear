@@ -442,7 +442,189 @@ function paintPattern(
   context.restore();
 }
 
-export function createBodyTexture(config: KitConfig): THREE.CanvasTexture {
+/* =====================================================================
+   MATCHING SHORTS AND SOCKS
+   The kit sits in one scene: the jersey hem ends at y -1.06, the shorts
+   waistband sits behind it, and the socks stand below the shorts legs.
+   ===================================================================== */
+
+const SHORTS = {
+  waistY: -1.12,
+  waistRx: 0.56,
+  waistRz: 0.27,
+  waistBandY: -1.03,
+  hipY: -1.66,
+  hipRx: 0.64,
+  hipRz: 0.32,
+  legTopY: -1.42,
+  hemY: -2.18,
+  legRx: 0.345,
+  legRz: 0.29,
+  legX: 0.3,
+};
+
+export function shortsHipPoint(u: number, v: number, target: THREE.Vector3) {
+  const angle = u * TAU;
+  const k = smoothstep(v);
+  const y = SHORTS.waistY + (SHORTS.hipY - SHORTS.waistY) * v;
+  const rx = SHORTS.waistRx + (SHORTS.hipRx - SHORTS.waistRx) * k;
+  const rz = SHORTS.waistRz + (SHORTS.hipRz - SHORTS.waistRz) * k;
+  target.set(sq(Math.cos(angle), 0.82) * rx, y, sq(Math.sin(angle), 0.82) * rz);
+  return target;
+}
+
+/* Waistband band that rises behind the jersey hem. */
+export function shortsWaistPoint(u: number, v: number, target: THREE.Vector3) {
+  const angle = u * TAU;
+  const y = SHORTS.waistY + (SHORTS.waistBandY - SHORTS.waistY) * v;
+  const rx = SHORTS.waistRx - 0.012 + 0.014 * v;
+  const rz = SHORTS.waistRz - 0.010 + 0.012 * v;
+  target.set(sq(Math.cos(angle), 0.82) * rx, y, sq(Math.sin(angle), 0.82) * rz);
+  return target;
+}
+
+/* One leg. The two legs overlap at x = 0 and form the crotch. */
+export function shortsLegPoint(side: number, u: number, v: number, target: THREE.Vector3) {
+  const angle = u * TAU;
+  const y = SHORTS.legTopY + (SHORTS.hemY - SHORTS.legTopY) * v;
+  const cx = side * (SHORTS.legX + 0.055 * v);
+  const rx = SHORTS.legRx * (1 - 0.07 * v);
+  const rz = SHORTS.legRz * (1 - 0.05 * v);
+  target.set(cx + sq(Math.cos(angle), 0.85) * rx, y, sq(Math.sin(angle), 0.85) * rz);
+  return target;
+}
+
+export const buildShortsHip = () => buildGrid(shortsHipPoint, 96, 22, 0, 1, 0, 1);
+
+/* v runs downward on shorts and socks, so offset uses a negative value to go outward. */
+export const buildShortsWaistband = () =>
+  buildGrid(shortsWaistPoint, 64, 4, 0, 1, 0, 1, -0.006);
+
+export const buildShortsLeg = (side: number) =>
+  buildGrid((u, v, target) => shortsLegPoint(side, u, v, target), 48, 26, 0, 1, 0, 1);
+
+/* Hem trim band at the bottom of each leg. */
+export const buildShortsLegTrim = (side: number) =>
+  buildGrid(
+    (u, v, target) => shortsLegPoint(side, u, 0.94 + v * 0.06, target),
+    48,
+    3,
+    0,
+    1,
+    0,
+    1,
+    -0.007,
+  );
+
+/* Side stripe that runs down the hip and the outside of the leg. */
+export const buildShortsHipStripe = (uCenter: number) =>
+  buildGrid(shortsHipPoint, 6, 20, uCenter - 0.03, uCenter + 0.03, 0.02, 1, -0.005);
+
+export const buildShortsLegStripe = (side: number) => {
+  const center = side > 0 ? 0 : 0.5;
+  return buildGrid(
+    (u, v, target) => shortsLegPoint(side, center + u, v, target),
+    5,
+    24,
+    -0.03,
+    0.03,
+    0,
+    0.94,
+    -0.006,
+  );
+};
+
+export function buildShortsRingSeam(
+  point: (u: number, v: number, target: THREE.Vector3) => void,
+  v: number,
+  offset = 0.009,
+  radius = 0.005,
+  u0 = 0,
+  u1 = 1,
+) {
+  const points: THREE.Vector3[] = [];
+  const closed = Math.abs(u1 - u0 - 1) < 1e-6;
+  const count = closed ? 96 : 48;
+  for (let i = 0; i < (closed ? count : count + 1); i += 1) {
+    const u = u0 + ((u1 - u0) * i) / count;
+    const p = new THREE.Vector3();
+    point(u, v, p);
+    const out = new THREE.Vector3(p.x, 0, p.z);
+    if (out.lengthSq() > 1e-6) out.normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, closed, 'centripetal'),
+    closed ? 160 : 80,
+    radius,
+    6,
+    closed,
+  );
+}
+
+const sockPointFn = (side: number) => (u: number, v: number, target: THREE.Vector3) =>
+  sockPoint(side, u, v, target);
+
+/* ---------------- Socks ---------------- */
+
+const SOCK = {
+  topY: -2.26,
+  bottomY: -3.06,
+  topRx: 0.105,
+  topRz: 0.1,
+  bottomRx: 0.088,
+  bottomRz: 0.084,
+  x: 0.305,
+};
+
+export function sockPoint(side: number, u: number, v: number, target: THREE.Vector3) {
+  const angle = u * TAU;
+  const y = SOCK.topY + (SOCK.bottomY - SOCK.topY) * v;
+  const calf = 1 + 0.09 * Math.sin(Math.PI * Math.min(1, v * 1.35));
+  const rx = (SOCK.topRx + (SOCK.bottomRx - SOCK.topRx) * v) * calf;
+  const rz = (SOCK.topRz + (SOCK.bottomRz - SOCK.topRz) * v) * calf;
+  target.set(side * SOCK.x + Math.cos(angle) * rx, y, Math.sin(angle) * rz);
+  return target;
+}
+
+export const buildSockBody = (side: number) =>
+  buildGrid(sockPointFn(side), 36, 22, 0, 1, 0, 1);
+
+export const buildSockCuff = (side: number) =>
+  buildGrid((u, v, target) => sockPoint(side, u, v * 0.2, target), 36, 4, 0, 1, 0, 1, -0.007);
+
+export const buildSockStripe = (side: number, v0: number, v1: number) =>
+  buildGrid(
+    (u, v, target) => sockPoint(side, u, v0 + (v1 - v0) * v, target),
+    36,
+    2,
+    0,
+    1,
+    0,
+    1,
+    -0.0065,
+  );
+
+/* Small front patch for the sock wordmark. */
+export const buildSockPatch = (side: number) =>
+  buildGrid(sockPointFn(side), 12, 6, 0.36, 0.14, 0.52, 0.65, -0.0065);
+
+/* Small front patch for the shorts number. */
+export const buildShortsNumberPatch = (side: number) => {
+  const center = 0.25;
+  return buildGrid(
+    (u, v, target) => shortsLegPoint(side, u, v, target),
+    10,
+    10,
+    center + 0.085,
+    center - 0.085,
+    0.3,
+    0.74,
+    -0.0065,
+  );
+};
+
+export function createBodyTexture(config: KitConfig, hem = true): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -464,10 +646,12 @@ export function createBodyTexture(config: KitConfig): THREE.CanvasTexture {
   context.fillRect(0, 0, SIZE, SIZE);
 
   /* Hem stitching and a soft edge line at the bottom of the garment. */
-  context.fillStyle = 'rgba(0,0,0,0.24)';
-  context.fillRect(0, SIZE - 9, SIZE, 2);
-  context.fillStyle = 'rgba(255,255,255,0.12)';
-  context.fillRect(0, SIZE - 22, SIZE, 1);
+  if (hem) {
+    context.fillStyle = 'rgba(0,0,0,0.24)';
+    context.fillRect(0, SIZE - 9, SIZE, 2);
+    context.fillStyle = 'rgba(255,255,255,0.12)';
+    context.fillRect(0, SIZE - 22, SIZE, 1);
+  }
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;

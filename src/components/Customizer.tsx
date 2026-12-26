@@ -34,9 +34,12 @@ import { getSupabaseClient } from '@/lib/supabase';
 import {
   colorName,
   colorOptions,
+  coordinatedKit,
   defaultConfig,
   fonts,
   getFont,
+  garments,
+  getGarmentLabel,
   getKitStyle,
   getPattern,
   getPlacementLabel,
@@ -45,7 +48,9 @@ import {
   palettes,
   patterns,
   sanitizeSvg,
+  shortsZones,
   sizeSummary,
+  socksZones,
   studioSizes,
   totalQuantity,
   validPlayerName,
@@ -53,10 +58,16 @@ import {
   zones,
   type CustomDesign,
   type FontId,
+  type GarmentId,
   type KitConfig,
+  type KitMode,
+  type KitPartKey,
+  type KitViewMode,
   type LogoPlacement,
   type Palette,
   type PatternId,
+  type ShortsKey,
+  type SocksKey,
   type StudioProduct,
   type ZoneKey,
 } from '@/lib/studio';
@@ -215,6 +226,10 @@ export function KitStudio({
   const [zoom, setZoom] = useState(1);
   const [resetToken, setResetToken] = useState(0);
   const [activeZone, setActiveZone] = useState<ZoneKey>('body');
+  const [editGarment, setEditGarment] = useState<GarmentId>('jersey');
+  const [completeKit, setCompleteKit] = useState(true);
+  const [activeShorts, setActiveShorts] = useState<ShortsKey>('shortsBody');
+  const [activeSocks, setActiveSocks] = useState<SocksKey>('socksBody');
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
@@ -237,15 +252,37 @@ export function KitStudio({
   const quantity = totalQuantity(config.sizes);
   const sizesText = sizeSummary(config.sizes);
   const activePartLabel = zones.find((zone) => zone.key === activeZone)?.label ?? 'Main body';
+  const activeShortsLabel = shortsZones.find((zone) => zone.key === activeShorts)?.label ?? 'Shorts body';
+  const activeSocksLabel = socksZones.find((zone) => zone.key === activeSocks)?.label ?? 'Sock body';
+  const viewMode: KitViewMode = completeKit ? 'complete' : editGarment;
   const canUndo = historyTick >= 0 && undoStack.current.length > 0;
   const canRedo = historyTick >= 0 && redoStack.current.length > 0;
 
-  const update = (patch: Partial<KitConfig>) => {
+  const update = (patch: Partial<KitConfig>, note?: string) => {
     undoStack.current = [...undoStack.current.slice(-49), config];
     redoStack.current = [];
-    setConfig((current) => ({ ...current, ...patch }));
+    setConfig((current) => ({ ...current, ...coordinatedKit(patch, current) }));
     setAdded(false);
     setHistoryTick((value) => value + 1);
+    if (note) setMessage(note);
+  };
+
+  /* Kit view: complete kit, or one garment at a time. */
+  const showGarment = (id: GarmentId) => {
+    setEditGarment(id);
+    setCompleteKit(false);
+  };
+  const showCompleteKit = () => setCompleteKit(true);
+
+  const setKitMode = (mode: KitMode) => {
+    if (mode === config.kitMode) return;
+    if (mode === 'match') update({ kitMode: 'match' }, 'Shorts and socks matched to the jersey colours.');
+    else update({ kitMode: 'separate' }, 'Shorts and socks now keep their own colours.');
+  };
+
+  const setKitColor = (key: KitPartKey, value: string) => {
+    update({ [key]: value } as Partial<KitConfig>);
+    rememberColor(value);
   };
 
   const undo = () => {
@@ -350,7 +387,17 @@ export function KitStudio({
     });
     zones.forEach((zone) => {
       if (`${zone.label} part collar sleeve`.toLowerCase().includes(q)) {
-        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Edit ${zone.label.toLowerCase()} colour`, apply: () => { setActiveZone(zone.key); setStepIndex(COLOR_STEP); } });
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Jersey · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('jersey'); setActiveZone(zone.key); setStepIndex(COLOR_STEP); } });
+      }
+    });
+    shortsZones.forEach((zone) => {
+      if (`${zone.label} shorts`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Shorts · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('shorts'); setCompleteKit(false); setActiveShorts(zone.key); setStepIndex(COLOR_STEP); } });
+      }
+    });
+    socksZones.forEach((zone) => {
+      if (`${zone.label} socks`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Socks · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('socks'); setCompleteKit(false); setActiveSocks(zone.key); setStepIndex(COLOR_STEP); } });
       }
     });
   }
@@ -380,6 +427,8 @@ export function KitStudio({
     setZoom(1);
     setResetToken((value) => value + 1);
     setActiveZone('body');
+    setEditGarment('jersey');
+    setCompleteKit(true);
     setMessage('Design reset to the default studio kit.');
     setLogoError('');
     setAdded(false);
@@ -482,7 +531,7 @@ export function KitStudio({
       setStepIndex(4);
       return;
     }
-    const paletteLabel = `Custom ${kitStyle.label} / ${pattern.label}`;
+    const paletteLabel = `Custom ${kitStyle.label} + shorts + socks / ${pattern.label}`;
     const custom: CustomDesign = {
       palette: paletteLabel,
       body: config.body,
@@ -503,6 +552,10 @@ export function KitStudio({
       sizes: { ...config.sizes },
       designName: config.designName.trim() || 'Custom kit',
       teamName: config.teamName.trim(),
+      kitMode: config.kitMode === 'match' ? 'Matched complete kit' : 'Customized separately',
+      garments: 'Jersey, shorts and socks',
+      shorts: { body: config.shortsBody, panel: config.shortsPanel, waist: config.shortsWaist, trim: config.shortsTrim },
+      socks: { body: config.socksBody, cuff: config.socksCuff, stripe: config.socksStripe },
     };
     onAdd(
       {
@@ -511,7 +564,7 @@ export function KitStudio({
         name: `${product.name} — Custom`,
         tag: 'Custom studio',
         price: 0,
-        description: `${kitStyle.label}, ${pattern.label} pattern. ${sizesText}.`,
+        description: `${kitStyle.label}, ${pattern.label} pattern. Jersey, shorts and socks. ${sizesText}.`,
       },
       sizesText,
       custom,
@@ -530,15 +583,21 @@ export function KitStudio({
     () => [
       ['Product', product.name],
       ['Kit style', kitStyle.label],
-      ['Main body', colorName(config.body)],
+      ['Garments', 'Jersey, shorts and socks'],
+      ['Kit matching', config.kitMode === 'match' ? 'Complete kit matched' : 'Customized separately'],
+      ['Jersey body', colorName(config.body)],
       ['Sleeves', colorName(config.sleeves)],
       ['Collar', colorName(config.collar)],
       ['Shoulder panels', colorName(config.shoulders)],
-      ['Side panels', colorName(config.sidePanel)],
-      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%)`],
+      ['Jersey side panels', colorName(config.sidePanel)],
+      ['Shorts', `${colorName(config.shortsBody)} · side ${colorName(config.shortsPanel)} · waist ${colorName(config.shortsWaist)} · trim ${colorName(config.shortsTrim)}`],
+      ['Socks', `${colorName(config.socksBody)} · cuff ${colorName(config.socksCuff)} · stripe ${colorName(config.socksStripe)}`],
+      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Shorts share it. Socks stay solid.`],
       ['Logo', config.logo ? `Uploaded, ${getPlacementLabel(config.logoPlacement)}` : 'None'],
       ['Player name', config.playerName.trim() || 'None'],
       ['Number', config.playerNumber.trim() || 'None'],
+      ['Shorts number', config.shortsNumber && config.playerNumber.trim() ? 'Yes, right leg' : 'None'],
+      ['Sock wordmark', config.socksBrand ? 'KENEAN' : 'None'],
       ['Font', font.label],
       ['Sizes', sizesText || 'None selected'],
     ],
@@ -586,31 +645,94 @@ export function KitStudio({
                 config={config}
                 view={view}
                 zoom={zoom}
+                focus={viewMode}
                 resetToken={resetToken}
-                activeZone={step === 'colors' ? activeZone : null}
+                activeZone={step === 'colors' && editGarment === 'jersey' ? activeZone : null}
                 onZoneSelect={onGarmentZone}
               />
             </Suspense>
           </div>
 
-          {/* Parts: the same pick action as tapping the garment */}
+                    {/* Kit view: complete kit or a single garment */}
+          <div className="garment-tabs kit-view-tabs" role="group" aria-label="Kit view">
+            <button
+              type="button"
+              className={viewMode === 'complete' ? 'active' : ''}
+              aria-pressed={viewMode === 'complete'}
+              onClick={showCompleteKit}
+            >
+              Complete kit
+            </button>
+            {garments.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={viewMode === item.id ? 'active' : ''}
+                aria-pressed={viewMode === item.id}
+                onClick={() => showGarment(item.id)}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Parts for the garment being edited */}
           <div className="parts-dock" role="group" aria-label="Kit parts">
             <span className="parts-label">Parts</span>
-            {zones.map((zone) => {
-              const selected = activeZone === zone.key;
-              return (
-                <button
-                  key={zone.key}
-                  type="button"
-                  className={`part-chip ${selected ? 'active' : ''}`}
-                  aria-pressed={selected}
-                  onClick={() => selectZone(zone.key)}
-                >
-                  <i style={{ background: config[zone.key] }} aria-hidden="true" />
-                  <span>{zone.label}</span>
-                </button>
-              );
-            })}
+            {editGarment === 'jersey' &&
+              zones.map((zone) => {
+                const selected = activeZone === zone.key;
+                return (
+                  <button
+                    key={zone.key}
+                    type="button"
+                    className={`part-chip ${selected ? 'active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => selectZone(zone.key)}
+                  >
+                    <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                    <span>{zone.label}</span>
+                  </button>
+                );
+              })}
+            {editGarment === 'shorts' &&
+              shortsZones.map((zone) => {
+                const selected = activeShorts === zone.key;
+                return (
+                  <button
+                    key={zone.key}
+                    type="button"
+                    className={`part-chip ${selected ? 'active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setActiveShorts(zone.key);
+                      if (stepIndex !== COLOR_STEP) setStepIndex(COLOR_STEP);
+                    }}
+                  >
+                    <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                    <span>{zone.label}</span>
+                  </button>
+                );
+              })}
+            {editGarment === 'socks' &&
+              socksZones.map((zone) => {
+                const selected = activeSocks === zone.key;
+                return (
+                  <button
+                    key={zone.key}
+                    type="button"
+                    className={`part-chip ${selected ? 'active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setActiveSocks(zone.key);
+                      if (stepIndex !== COLOR_STEP) setStepIndex(COLOR_STEP);
+                    }}
+                  >
+                    <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                    <span>{zone.label}</span>
+                  </button>
+                );
+              })}
           </div>
 
           <div className="studio-preview-controls">
@@ -644,7 +766,8 @@ export function KitStudio({
               <div>
                 <strong>{designName}</strong>
                 <span>
-                  {kitStyle.label} · {pattern.label} · {quantity} {quantity === 1 ? 'piece' : 'pieces'}
+                  {kitStyle.label} · {config.kitMode === 'match' ? 'Matched kit' : 'Separate kit'} · {quantity}{' '}
+                  {quantity === 1 ? 'piece' : 'pieces'}
                 </span>
               </div>
               <button type="button" className="ghost-button" onClick={() => setStepIndex(REVIEW_STEP)}>
@@ -662,6 +785,11 @@ export function KitStudio({
                 Step {String(stepIndex + 1).padStart(2, '0')} / {String(totalSteps).padStart(2, '0')}
               </p>
               <h2>{steps[stepIndex].label}</h2>
+              {step === 'colors' && (
+                <p className="editing-tag">
+                  Editing: {getGarmentLabel(editGarment)} · {completeKit ? 'complete kit view' : 'single garment'}
+                </p>
+              )}
             </div>
             <div className="step-head-actions">
               <button type="button" className="ghost-button icon-button" aria-label="Undo last change" title="Undo" disabled={!canUndo} onClick={undo}>
@@ -784,9 +912,53 @@ export function KitStudio({
               <>
                 <h3 className="step-title">Choose your colors</h3>
                 <p className="step-help">
-                  Tap a part on the jersey, or pick a part below. Then choose a color. Only that part changes. The other parts
-                  stay as they are.
+                  Pick the garment to edit, then pick a part and a color. Only that part changes. The other parts stay as
+                  they are.
                 </p>
+                <div className="garment-tabs" role="group" aria-label="Garment to edit">
+                  {garments.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={editGarment === item.id ? 'active' : ''}
+                      aria-pressed={editGarment === item.id}
+                      onClick={() => showGarment(item.id)}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="kit-mode">
+                  <span className="detail-label">Complete kit matching</span>
+                  <div className="option-grid kit-mode-options" role="group" aria-label="Kit coordination">
+                    <button
+                      type="button"
+                      className={config.kitMode === 'match' ? 'selected' : ''}
+                      aria-pressed={config.kitMode === 'match'}
+                      onClick={() => setKitMode('match')}
+                    >
+                      Match Complete Kit
+                      <small>Shorts and socks follow the jersey colors</small>
+                    </button>
+                    <button
+                      type="button"
+                      className={config.kitMode === 'separate' ? 'selected' : ''}
+                      aria-pressed={config.kitMode === 'separate'}
+                      onClick={() => setKitMode('separate')}
+                    >
+                      Customize Separately
+                      <small>Shorts and socks keep their own colors</small>
+                    </button>
+                  </div>
+                  <p className="panel-note">
+                    {config.kitMode === 'match'
+                      ? 'Matching is on. A jersey color change also updates the shorts and socks. Switch to Customize Separately to keep them independent.'
+                      : 'Customize Separately is on. Shorts and socks keep their own colors when the jersey changes.'}
+                  </p>
+                </div>
+                {editGarment === 'jersey' && (
+                <>
+                <span className="detail-label field-gap">Jersey parts</span>
                 <div className="part-cards" role="group" aria-label="Garment parts">
                   {zones.map((zone) => {
                     const selected = activeZone === zone.key;
@@ -841,6 +1013,88 @@ export function KitStudio({
                     );
                   })}
                 </div>
+                </>
+                )}
+
+                {editGarment === 'shorts' && (
+                  <>
+                    <span className="detail-label field-gap">Shorts parts</span>
+                    <div className="part-cards" role="group" aria-label="Shorts parts">
+                      {shortsZones.map((zone) => {
+                        const selected = activeShorts === zone.key;
+                        return (
+                          <button
+                            key={zone.key}
+                            type="button"
+                            className={`part-card ${selected ? 'active' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => setActiveShorts(zone.key)}
+                          >
+                            <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                            <span>
+                              <strong>{zone.label}</strong>
+                              <small>{colorName(config[zone.key])}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="active-part-panel">
+                      <ColorControl
+                        key={activeShorts}
+                        label={`${activeShortsLabel} color`}
+                        value={config[activeShorts]}
+                        onChange={(value) => setKitColor(activeShorts, value)}
+                        recent={recentColors}
+                        large
+                      />
+                    </div>
+                    <p className="panel-note kit-part-note">
+                      The shorts use the jersey pattern ({pattern.label}) with the pattern color. The socks stay solid with a
+                      stripe.
+                    </p>
+                  </>
+                )}
+
+                {editGarment === 'socks' && (
+                  <>
+                    <span className="detail-label field-gap">Socks parts</span>
+                    <div className="part-cards" role="group" aria-label="Socks parts">
+                      {socksZones.map((zone) => {
+                        const selected = activeSocks === zone.key;
+                        return (
+                          <button
+                            key={zone.key}
+                            type="button"
+                            className={`part-card ${selected ? 'active' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => setActiveSocks(zone.key)}
+                          >
+                            <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                            <span>
+                              <strong>{zone.label}</strong>
+                              <small>{colorName(config[zone.key])}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="active-part-panel">
+                      <ColorControl
+                        key={activeSocks}
+                        label={`${activeSocksLabel} color`}
+                        value={config[activeSocks]}
+                        onChange={(value) => setKitColor(activeSocks, value)}
+                        recent={recentColors}
+                        large
+                      />
+                    </div>
+                    <p className="panel-note kit-part-note">
+                      The socks have a top cuff, two stripes and an optional KENEAN wordmark. Set the wordmark in
+                      Personalization.
+                    </p>
+                  </>
+                )}
               </>
             )}
 
@@ -848,6 +1102,7 @@ export function KitStudio({
               <>
                 <h3 className="step-title">Select a pattern</h3>
                 <p className="step-help">Patterns are drawn inside the garment shape. They use the pattern color below.</p>
+                <p className="panel-note pattern-kit-note">The pattern covers the jersey and the matching shorts. The socks stay solid with a stripe.</p>
                 {patternGroups.map(({ group, items }) => (
                   <div className="pattern-group" key={group}>
                     <span className="detail-label">{group}</span>
@@ -1016,6 +1271,28 @@ export function KitStudio({
                   <ColorControl label="Name color" value={config.textColor} onChange={(value) => update({ textColor: value })} />
                   <ColorControl label="Number color" value={config.numberColor} onChange={(value) => update({ numberColor: value })} />
                 </div>
+
+                <div className="field-block">
+                  <span className="detail-label">Shorts and socks details</span>
+                  <div className="kit-extras">
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={config.shortsNumber}
+                        onChange={(event) => update({ shortsNumber: event.target.checked })}
+                      />
+                      <span>Print the player number on the right shorts leg</span>
+                    </label>
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={config.socksBrand}
+                        onChange={(event) => update({ socksBrand: event.target.checked })}
+                      />
+                      <span>Add the KENEAN wordmark to the socks</span>
+                    </label>
+                  </div>
+                </div>
               </>
             )}
 
@@ -1064,7 +1341,7 @@ export function KitStudio({
             {step === 'review' && (
               <>
                 <h3 className="step-title">Review your design</h3>
-                <p className="step-help">Check the front and back views, then add the design to your bag. Drag the jersey to turn it.</p>
+                <p className="step-help">Check the jersey, shorts and socks, then add the kit to your bag. Drag the kit to turn it.</p>
                 <label className="design-name-input">
                   Design name
                   <input

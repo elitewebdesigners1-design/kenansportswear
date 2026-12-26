@@ -197,3 +197,12 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Added geometry seams that follow the garment: shoulder/yoke seam, side seams, armhole seams, cuff join seams, hem band plus two hem stitch lines.
 - Seam thread tone adapts to the cloth: darker on light cloth, lighter on dark cloth.
 - Checked in Chromium at 552 wide: default navy, Royal & White and long sleeve back view. Typecheck, lint and build pass. Studio layout and controls unchanged.
+
+## 2026-12-26 — Brand theme, campaign hero, complete kit studio
+
+- Hero: new full-bleed campaign hero (94svh) using the real team photo (landscape on wide screens, portrait kit photo on small screens), deep navy shade, oversized "BUILT FOR THE GAME." headline, supporting copy, SHOP COLLECTION and DESIGN YOUR KIT buttons. Image reveal, slow drift, headline rise; reduced-motion respected.
+- Theme: new src/theme-brand.css (loaded last). Navy header, ivory Featured Pieces, midnight-navy Lookbook, white Shop and collection, navy Team Order panel, light product detail and cart, navy footer with gold details. Studio: ivory workspace, white controls with navy/gold, dark preview stage.
+- Kit studio: jersey + matching shorts + socks in 3D. Shorts have waistband, side stripes, hem trim, shared pattern, stitch lines. Socks have top cuff, two stripes, optional KENEAN wordmark. Shorts can carry the player number.
+- Kit view tabs: Complete kit / Jersey / Shorts / Socks with per-view camera framing. Garment tabs in the Colors step switch the controls. Match Complete Kit / Customize Separately modes; matching follows jersey colours, separate keeps own colours.
+- Review, cart and saved design data include shorts, socks and kit mode.
+- Verified in Chromium: home (1440 and 390 sizes), shop, product modal, studio views, kit matching logic, add to cart. Typecheck, lint and build pass.

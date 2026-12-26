@@ -5,6 +5,18 @@ import * as THREE from 'three';
 import {
   buildCuff,
   buildHemBand,
+  buildShortsHip,
+  buildShortsHipStripe,
+  buildShortsLeg,
+  buildShortsLegStripe,
+  buildShortsLegTrim,
+  buildShortsNumberPatch,
+  buildShortsRingSeam,
+  buildShortsWaistband,
+  buildSockBody,
+  buildSockCuff,
+  buildSockPatch,
+  buildSockStripe,
   buildSidePanel,
   buildSleeveSeamRing,
   buildTorsoRingSeam,
@@ -20,8 +32,11 @@ import {
   createBodyTexture,
   createLabelTexture,
   createWeaveTexture,
+  shortsHipPoint,
+  shortsLegPoint,
+  sockPoint,
 } from '@/lib/garment';
-import { getFont, getKitStyle, type KitConfig, type ZoneKey } from '@/lib/studio';
+import { getFont, getKitStyle, type KitConfig, type KitViewMode, type ZoneKey } from '@/lib/studio';
 import { JerseyMockup } from '@/components/JerseyMockup';
 
 /*
@@ -34,6 +49,40 @@ import { JerseyMockup } from '@/components/JerseyMockup';
 const HOME = new THREE.Vector3(1.12, 0.5, 3.9);
 const HOME_SIDE = new THREE.Vector3(3.85, 0.5, 1.15);
 const HOME_BACK = new THREE.Vector3(-1.12, 0.5, -3.9);
+
+/* Camera homes for each kit view. The complete kit sits lower in the scene. */
+const CAMERA: Record<KitViewMode, { front: THREE.Vector3; side: THREE.Vector3; back: THREE.Vector3; targetY: number; maxDistance: number }> = {
+  jersey: { front: HOME, side: HOME_SIDE, back: HOME_BACK, targetY: 0, maxDistance: 6.4 },
+  complete: {
+    front: new THREE.Vector3(2.2, -0.95, 7.5),
+    side: new THREE.Vector3(7.9, -0.95, 1.2),
+    back: new THREE.Vector3(-2.2, -0.95, -7.5),
+    targetY: -1.0,
+    maxDistance: 13,
+  },
+  shorts: {
+    front: new THREE.Vector3(1.3, -1.15, 4.3),
+    side: new THREE.Vector3(4.3, -1.15, 1.2),
+    back: new THREE.Vector3(-1.3, -1.15, -4.3),
+    targetY: -1.62,
+    maxDistance: 9,
+  },
+  socks: {
+    front: new THREE.Vector3(0.85, -2.2, 3.0),
+    side: new THREE.Vector3(3.0, -2.2, 0.75),
+    back: new THREE.Vector3(-0.85, -2.2, -3.0),
+    targetY: -2.66,
+    maxDistance: 6.5,
+  },
+};
+
+function seamThread(hex: string) {
+  const color = new THREE.Color(hex);
+  const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
+  if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.16);
+  else color.multiplyScalar(0.66);
+  return color;
+}
 const FRONT_U = 0.25;
 const BACK_U = 0.75;
 const CIRCUMFERENCE = 3.5;
@@ -50,6 +99,7 @@ type Props = {
   config: KitConfig;
   view: StudioView;
   zoom: number;
+  focus?: KitViewMode;
   activeZone?: ZoneKey | null;
   onZoneSelect?: (zone: ZoneKey) => void;
   resetToken?: number;
@@ -69,10 +119,12 @@ function webglAvailable() {
 function CameraRig({
   view,
   zoom,
+  focus,
   resetToken,
 }: {
   view: StudioView;
   zoom: number;
+  focus: KitViewMode;
   resetToken: number;
 }) {
   const { camera } = useThree();
@@ -84,11 +136,14 @@ function CameraRig({
     targetAzimuth: Math.atan2(HOME.x, HOME.z),
     targetRadius: Math.hypot(HOME.x, HOME.z),
     targetHeight: HOME.y,
+    targetY: 0,
+    goalY: 0,
     easing: 0,
   });
 
   useEffect(() => {
-    const home = view === 'back' ? HOME_BACK : view === 'side' ? HOME_SIDE : HOME;
+    const rig = CAMERA[focus];
+    const home = view === 'back' ? rig.back : view === 'side' ? rig.side : rig.front;
     const state = motion.current;
     const distanceScale = 1 / zoom;
     state.azimuth = Math.atan2(camera.position.x, camera.position.z);
@@ -96,14 +151,15 @@ function CameraRig({
     state.height = camera.position.y;
     state.targetAzimuth = Math.atan2(home.x, home.z);
     state.targetRadius = Math.hypot(home.x, home.z) * distanceScale;
-    state.targetHeight = home.y * distanceScale;
+    state.targetHeight = rig.targetY + (home.y - rig.targetY) * distanceScale;
+    state.goalY = rig.targetY;
     /* Turn the short way round, never through the garment. */
     let delta = state.targetAzimuth - state.azimuth;
     while (delta > Math.PI) delta -= Math.PI * 2;
     while (delta < -Math.PI) delta += Math.PI * 2;
     state.targetAzimuth = state.azimuth + delta;
     state.easing = 1;
-  }, [view, zoom, resetToken, camera]);
+  }, [view, zoom, focus, resetToken, camera]);
 
   useFrame((_, delta) => {
     const state = motion.current;
@@ -113,27 +169,32 @@ function CameraRig({
     state.azimuth += (state.targetAzimuth - state.azimuth) * k;
     state.radius += (state.targetRadius - state.radius) * k;
     state.height += (state.targetHeight - state.height) * k;
+    state.targetY += (state.goalY - state.targetY) * k;
     camera.position.set(
       Math.sin(state.azimuth) * state.radius,
       state.height,
       Math.cos(state.azimuth) * state.radius,
     );
-    camera.lookAt(0, 0, 0);
-    controls.current?.update();
+    camera.lookAt(0, state.targetY, 0);
+    const orbit = controls.current;
+    if (orbit) {
+      orbit.target.set(0, state.targetY, 0);
+      orbit.update();
+    }
   });
 
   return (
     <OrbitControls
       ref={controls}
       makeDefault
-      target={[0, 0, 0]}
+      target={[0, CAMERA[focus].targetY, 0]}
       enablePan={false}
       enableDamping
       dampingFactor={0.08}
       rotateSpeed={0.9}
       zoomSpeed={0.8}
-      minDistance={2.2}
-      maxDistance={6.4}
+      minDistance={1.6}
+      maxDistance={CAMERA[focus].maxDistance}
       minPolarAngle={0.55}
       maxPolarAngle={2.45}
     />
@@ -524,10 +585,215 @@ function Jersey({
   );
 }
 
+/* Matching football shorts: lofted hip, two legs, waistband, side stripes, hem trim. */
+function Shorts({ config }: { config: KitConfig }) {
+  const font = getFont(config.font);
+  const hipGeometry = useMemo(() => buildShortsHip(), []);
+  const waistGeometry = useMemo(() => buildShortsWaistband(), []);
+  const legGeometry = useMemo(() => [buildShortsLeg(-1), buildShortsLeg(1)], []);
+  const trimGeometry = useMemo(() => [buildShortsLegTrim(-1), buildShortsLegTrim(1)], []);
+  const hipStripeGeometry = useMemo(() => [buildShortsHipStripe(0), buildShortsHipStripe(0.5)], []);
+  const legStripeGeometry = useMemo(() => [buildShortsLegStripe(-1), buildShortsLegStripe(1)], []);
+  const stitchGeometry = useMemo(
+    () => [
+      buildShortsRingSeam(shortsHipPoint, 0.03, 0.009, 0.0045),
+      buildShortsRingSeam((u, v, t) => shortsLegPoint(-1, u, v, t), 0.92, 0.011, 0.0045),
+      buildShortsRingSeam((u, v, t) => shortsLegPoint(1, u, v, t), 0.92, 0.011, 0.0045),
+    ],
+    [],
+  );
+  const numberGeometry = useMemo(() => buildShortsNumberPatch(1), []);
+  const shortsTexture = useMemo(() => {
+    const texture = createBodyTexture({ ...config, body: config.shortsBody }, false);
+    /* Heavier pattern scale so the shorts read like the jersey, not a busy mini print. */
+    texture.repeat.set(1, 0.42);
+    return texture;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.shortsBody, config.secondary, config.pattern, config.patternIntensity]);
+  const weaveTexture = useMemo(() => createWeaveTexture(22, 18), []);
+  const numberTexture = useMemo(
+    () =>
+      config.shortsNumber
+        ? createLabelTexture({
+            text: config.playerNumber,
+            color: config.numberColor,
+            family: font.family,
+            weight: font.weight,
+            width: 512,
+            height: 512,
+          })
+        : null,
+    [config.shortsNumber, config.playerNumber, config.numberColor, font.family, font.weight],
+  );
+  useEffect(() => () => shortsTexture.dispose(), [shortsTexture]);
+  useEffect(() => () => weaveTexture.dispose(), [weaveTexture]);
+  useEffect(() => () => numberTexture?.dispose(), [numberTexture]);
+
+  const seam = useMemo(() => seamThread(config.shortsBody), [config.shortsBody]);
+
+  return (
+    <group>
+      {/* Hip and legs in the kit pattern */}
+      <mesh geometry={hipGeometry} castShadow receiveShadow>
+        <meshStandardMaterial
+          map={shortsTexture}
+          bumpMap={weaveTexture}
+          bumpScale={0.005}
+          roughness={0.8}
+          metalness={0.02}
+          side={THREE.DoubleSide}
+        />
+      </mesh>
+      {legGeometry.map((geometry, index) => (
+        <mesh key={`shorts-leg-${index}`} geometry={geometry} castShadow receiveShadow>
+          <meshStandardMaterial
+            map={shortsTexture}
+            bumpMap={weaveTexture}
+            bumpScale={0.005}
+            roughness={0.8}
+            metalness={0.02}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+
+      {/* Waistband */}
+      <mesh geometry={waistGeometry} castShadow receiveShadow>
+        <meshStandardMaterial color={config.shortsWaist} roughness={0.82} metalness={0.02} side={THREE.DoubleSide} />
+      </mesh>
+
+      {/* Side stripes */}
+      {[...hipStripeGeometry, ...legStripeGeometry].map((geometry, index) => (
+        <mesh key={`shorts-stripe-${index}`} geometry={geometry} castShadow>
+          <meshStandardMaterial color={config.shortsPanel} roughness={0.78} metalness={0.02} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      {/* Leg trim */}
+      {trimGeometry.map((geometry, index) => (
+        <mesh key={`shorts-trim-${index}`} geometry={geometry} castShadow>
+          <meshStandardMaterial color={config.shortsTrim} roughness={0.76} metalness={0.02} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      {/* Stitching: waist join and leg hem */}
+      {stitchGeometry.map((geometry, index) => (
+        <mesh key={`shorts-stitch-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={seam} roughness={0.92} metalness={0} />
+        </mesh>
+      ))}
+
+      {/* Inner leg caps so the open hems do not look hollow */}
+      {[-1, 1].map((side) => (
+        <mesh key={`shorts-cap-${side}`} position={[side * 0.355, -2.17, 0]} rotation={[-Math.PI / 2, 0, 0]} scale={[1, 0.84, 1]}>
+          <circleGeometry args={[0.33, 32]} />
+          <meshStandardMaterial color="#0c0d0f" roughness={0.95} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+
+      {/* Number on the right leg */}
+      <Print texture={config.shortsNumber ? numberTexture : null} geometry={numberGeometry} />
+    </group>
+  );
+}
+
+/* Matching football socks: calf tube, top cuff, two stripes and an optional wordmark. */
+function Socks({ config }: { config: KitConfig }) {
+  const bodyGeometry = useMemo(() => [buildSockBody(-1), buildSockBody(1)], []);
+  const cuffGeometry = useMemo(() => [buildSockCuff(-1), buildSockCuff(1)], []);
+  const stripeGeometry = useMemo(
+    () => [
+      buildSockStripe(-1, 0.27, 0.33),
+      buildSockStripe(1, 0.27, 0.33),
+      buildSockStripe(-1, 0.38, 0.44),
+      buildSockStripe(1, 0.38, 0.44),
+    ],
+    [],
+  );
+  const seamGeometry = useMemo(
+    () => [
+      buildShortsRingSeam((u, v, t) => sockPointAt(-1, u, v, t), 0.2, 0.009, 0.0035),
+      buildShortsRingSeam((u, v, t) => sockPointAt(1, u, v, t), 0.2, 0.009, 0.0035),
+    ],
+    [],
+  );
+  const patchGeometry = useMemo(() => [buildSockPatch(-1), buildSockPatch(1)], []);
+  const weaveTexture = useMemo(() => createWeaveTexture(18, 18), []);
+  const brandTexture = useMemo(
+    () =>
+      config.socksBrand
+        ? createLabelTexture({
+            text: 'KENEAN',
+            color: config.numberColor,
+            family: "'Helvetica Neue', Helvetica, Arial, sans-serif",
+            weight: 800,
+            tracking: 2,
+            width: 512,
+            height: 128,
+          })
+        : null,
+    [config.socksBrand, config.numberColor],
+  );
+  useEffect(() => () => weaveTexture.dispose(), [weaveTexture]);
+  useEffect(() => () => brandTexture?.dispose(), [brandTexture]);
+  const seam = useMemo(() => seamThread(config.socksCuff), [config.socksCuff]);
+
+  return (
+    <group>
+      {bodyGeometry.map((geometry, index) => (
+        <mesh key={`sock-body-${index}`} geometry={geometry} castShadow receiveShadow>
+          <meshStandardMaterial
+            color={config.socksBody}
+            bumpMap={weaveTexture}
+            bumpScale={0.006}
+            roughness={0.86}
+            metalness={0.01}
+            side={THREE.DoubleSide}
+          />
+        </mesh>
+      ))}
+      {cuffGeometry.map((geometry, index) => (
+        <mesh key={`sock-cuff-${index}`} geometry={geometry} castShadow>
+          <meshStandardMaterial color={config.socksCuff} roughness={0.84} metalness={0.02} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {stripeGeometry.map((geometry, index) => (
+        <mesh key={`sock-stripe-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={config.socksStripe} roughness={0.82} metalness={0.02} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+      {seamGeometry.map((geometry, index) => (
+        <mesh key={`sock-seam-${index}`} geometry={geometry}>
+          <meshStandardMaterial color={seam} roughness={0.92} metalness={0} />
+        </mesh>
+      ))}
+      {config.socksBrand &&
+        patchGeometry.map((geometry, index) => (
+          <Print key={`sock-brand-${index}`} texture={brandTexture} geometry={geometry} />
+        ))}
+      {[-1, 1].map((side) => (
+        <mesh key={`sock-cap-${side}`} position={[side * 0.305, -3.055, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <circleGeometry args={[0.09, 24]} />
+          <meshStandardMaterial color="#0c0d0f" roughness={0.95} side={THREE.DoubleSide} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+/* Local wrapper so the sock seam ring reads cleanly above. */
+function sockPointAt(side: number, u: number, v: number, target: THREE.Vector3) {
+  return sockPoint(side, u, v, target);
+}
+
 function Scene(props: Props) {
+  const focus = props.focus ?? 'jersey';
+  const showJersey = focus === 'jersey' || focus === 'complete';
+  const showShorts = focus === 'shorts' || focus === 'complete';
+  const showSocks = focus === 'socks' || focus === 'complete';
   return (
     <>
-      <ambientLight intensity={0.55} />
+      <ambientLight intensity={0.58} />
       <hemisphereLight args={['#ffffff', '#171b21', 0.5]} />
       <directionalLight
         position={[3.4, 5, 4.2]}
@@ -538,21 +804,24 @@ function Scene(props: Props) {
       />
       <directionalLight position={[-4, 2.4, 2.6]} intensity={0.75} color="#c3d6ff" />
       <directionalLight position={[0, 3.4, -4.6]} intensity={1.5} color="#ffffff" />
+      <directionalLight position={[0.8, -1.6, 4]} intensity={1.15} color="#ffffff" />
       <spotLight position={[0, -2.4, 2.4]} angle={0.8} penumbra={1} intensity={4} color="#ffe9c4" />
 
-      <Jersey config={props.config} activeZone={props.activeZone} onZoneSelect={props.onZoneSelect} />
+      {showJersey && <Jersey config={props.config} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
+      {showShorts && <Shorts config={props.config} />}
+      {showSocks && <Socks config={props.config} />}
 
       <ContactShadows
-        position={[0, -1.06, 0]}
+        position={[0, focus === 'jersey' ? -1.06 : -3.07, 0]}
         opacity={0.5}
-        scale={6}
+        scale={focus === 'complete' ? 9 : 5}
         blur={2.4}
         far={3}
         resolution={512}
         color="#000000"
         frames={1}
       />
-      <CameraRig view={props.view} zoom={props.zoom} resetToken={props.resetToken ?? 0} />
+      <CameraRig view={props.view} zoom={props.zoom} focus={focus} resetToken={props.resetToken ?? 0} />
     </>
   );
 }

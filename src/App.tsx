@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KitStudio } from '@/components/Customizer';
 import { Gallery, GalleryDetail } from '@/components/Gallery';
 import { Reveal } from '@/components/Reveal';
-import { sizeSummary, type CustomDesign } from '@/lib/studio';
+import { colorName, sizeSummary, type CustomDesign } from '@/lib/studio';
 import {
   ArrowDownRight,
   ArrowLeft,
@@ -377,25 +377,37 @@ function Home({
 
   return (
     <>
-      {/* 1. FULL-BLEED LANDSCAPE HERO — soft background from the original photo,
-          complete un-cropped portrait in sharp focus on the right */}
-      <section className="hero-scene">
-        <img className="hero-bg" src="/assets/images/406d8e70f83cac95549e6d9ce6fca8de.webp" alt="" aria-hidden="true" />
-        <div className="hero-stage">
-          <img className="hero-fg" src="/assets/images/406d8e70f83cac95549e6d9ce6fca8de.webp" alt="Footballer playing on an outdoor pitch" />
+      {/* 1. OVERSIZED CAMPAIGN HERO — full-bleed football photography, deep navy
+          tone and one large headline. The landscape team photo fills wide screens
+          and the portrait kit photo fills tall screens. */}
+      <section className="hero-campaign">
+        <div className="hero-media" aria-hidden="true">
+          <img
+            className="hero-photo hero-photo-wide"
+            src="/assets/images/fe0a426b7e49e9a4c69c8f9f69d1c1fa.webp"
+            alt=""
+          />
+          <img className="hero-photo hero-photo-tall" src="/assets/images/team-jersey.webp" alt="" />
         </div>
-        <div className="hero-copy">
-          <p className="eyebrow light">KENEAN / EST. 2026</p>
-          <h1>
-            BUILT
-            <br />
-            <em>FOR THE</em>
-            <br />
-            GAME.
+        <div className="hero-shade" aria-hidden="true" />
+        <div className="hero-inner">
+          <p className="hero-kicker">Kenean Sportswear / Teamwear 2026</p>
+          <h1 className="hero-title">
+            <span>Built</span>
+            <span>
+              <em>for the</em>
+            </span>
+            <span>Game.</span>
           </h1>
-          <div className="hero-cta">
-            <button className="button button-light" onClick={() => navigate('shop')}>
+          <p className="hero-lead">
+            Performance, identity and teamwear. Designed to make every team stand out.
+          </p>
+          <div className="hero-actions">
+            <button type="button" className="button hero-cta-primary" onClick={() => navigate('shop')}>
               Shop Collection <ArrowDownRight size={16} />
+            </button>
+            <button type="button" className="button hero-cta-ghost" onClick={() => navigate('custom')}>
+              Design Your Kit <ArrowUpRight size={16} />
             </button>
           </div>
         </div>
@@ -896,6 +908,12 @@ function CartDrawer({
                         {' · '}
                         {item.custom.playerName || 'Custom player'}
                         {item.custom.playerNumber && item.custom.playerNumber !== 'No number' ? ` #${item.custom.playerNumber}` : ''}
+                      </small>
+                    )}
+                    {item.custom?.shorts && (
+                      <small className="cart-custom-summary">
+                        Shorts {colorName(item.custom.shorts.body)} · Socks{' '}
+                        {colorName(item.custom.socks?.body ?? item.custom.shorts.body)} · {item.custom.kitMode}
                       </small>
                     )}
                     <div className="quantity">

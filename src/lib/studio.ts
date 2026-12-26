@@ -3,6 +3,33 @@
 
 export type SleeveLength = 'short' | 'long';
 
+export type GarmentId = 'jersey' | 'shorts' | 'socks';
+export type KitMode = 'match' | 'separate';
+export type KitViewMode = 'complete' | GarmentId;
+
+export type ShortsKey = 'shortsBody' | 'shortsPanel' | 'shortsWaist' | 'shortsTrim';
+export type SocksKey = 'socksBody' | 'socksCuff' | 'socksStripe';
+export type KitPartKey = ZoneKey | ShortsKey | SocksKey;
+
+export const garments: { id: GarmentId; label: string }[] = [
+  { id: 'jersey', label: 'Jersey' },
+  { id: 'shorts', label: 'Shorts' },
+  { id: 'socks', label: 'Socks' },
+];
+
+export const shortsZones: { key: ShortsKey; label: string }[] = [
+  { key: 'shortsBody', label: 'Shorts body' },
+  { key: 'shortsPanel', label: 'Side panel' },
+  { key: 'shortsWaist', label: 'Waistband' },
+  { key: 'shortsTrim', label: 'Leg trim' },
+];
+
+export const socksZones: { key: SocksKey; label: string }[] = [
+  { key: 'socksBody', label: 'Sock body' },
+  { key: 'socksCuff', label: 'Upper cuff' },
+  { key: 'socksStripe', label: 'Stripe' },
+];
+
 export type KitStyle = {
   id: string;
   label: string;
@@ -175,6 +202,16 @@ export type KitConfig = {
   numberColor: string;
   sizes: Record<string, number>;
   designName: string;
+  kitMode: KitMode;
+  shortsBody: string;
+  shortsPanel: string;
+  shortsWaist: string;
+  shortsTrim: string;
+  socksBody: string;
+  socksCuff: string;
+  socksStripe: string;
+  shortsNumber: boolean;
+  socksBrand: boolean;
 };
 
 export const defaultConfig: KitConfig = {
@@ -199,6 +236,16 @@ export const defaultConfig: KitConfig = {
   numberColor: '#E1A928',
   sizes: { M: 1 },
   designName: 'My Kenean kit',
+  kitMode: 'match',
+  shortsBody: '#0B1E4B',
+  shortsPanel: '#E1A928',
+  shortsWaist: '#E1A928',
+  shortsTrim: '#E1A928',
+  socksBody: '#0B1E4B',
+  socksCuff: '#E1A928',
+  socksStripe: '#E1A928',
+  shortsNumber: true,
+  socksBrand: true,
 };
 
 export type StudioProduct = {
@@ -232,7 +279,45 @@ export type CustomDesign = {
   sizes?: Record<string, number>;
   designName?: string;
   teamName?: string;
+  kitMode?: string;
+  garments?: string;
+  shorts?: { body: string; panel: string; waist: string; trim: string };
+  socks?: { body: string; cuff: string; stripe: string };
 };
+
+export function getGarmentLabel(id: GarmentId): string {
+  return garments.find((item) => item.id === id)?.label ?? 'Jersey';
+}
+
+/* When the kit is matched, shorts and socks follow the jersey colours.
+   A change to the jersey never overwrites a separate kit. */
+export function coordinatedKit(patch: Partial<KitConfig>, base: KitConfig): Partial<KitConfig> {
+  if (patch.kitMode === 'separate') return patch;
+  const next = { ...base, ...patch };
+  if (next.kitMode !== 'match') return patch;
+  const jerseyKeys: (keyof KitConfig)[] = [
+    'body',
+    'sleeves',
+    'collar',
+    'shoulders',
+    'sidePanel',
+    'secondary',
+    'textColor',
+    'numberColor',
+    'kitMode',
+  ];
+  if (!jerseyKeys.some((key) => key in patch)) return patch;
+  return {
+    ...patch,
+    shortsBody: next.body,
+    shortsPanel: next.sidePanel,
+    shortsWaist: next.collar,
+    shortsTrim: next.collar,
+    socksBody: next.body,
+    socksCuff: next.collar,
+    socksStripe: next.shoulders,
+  };
+}
 
 export function getKitStyle(id: string): KitStyle {
   return kitStyles.find((style) => style.id === id) ?? kitStyles[0];
