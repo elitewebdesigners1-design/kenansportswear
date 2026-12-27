@@ -50,6 +50,7 @@ import {
   sanitizeSvg,
   shortsZones,
   sizeSummary,
+  socksPatterns,
   socksZones,
   studioSizes,
   totalQuantity,
@@ -68,6 +69,7 @@ import {
   type PatternId,
   type ShortsKey,
   type SocksKey,
+  type SocksPattern,
   type StudioProduct,
   type ZoneKey,
 } from '@/lib/studio';
@@ -591,8 +593,9 @@ export function KitStudio({
       ['Shoulder panels', colorName(config.shoulders)],
       ['Jersey side panels', colorName(config.sidePanel)],
       ['Shorts', `${colorName(config.shortsBody)} · side ${colorName(config.shortsPanel)} · waist ${colorName(config.shortsWaist)} · trim ${colorName(config.shortsTrim)}`],
-      ['Socks', `${colorName(config.socksBody)} · cuff ${colorName(config.socksCuff)} · stripe ${colorName(config.socksStripe)}`],
-      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Shorts share it. Socks stay solid.`],
+      ['Socks', `${colorName(config.socksBody)} · cuff ${colorName(config.socksCuff)} · stripe, heel and toe ${colorName(config.socksStripe)}`],
+      ['Sock design', socksPatterns.find((item) => item.id === config.socksPattern)?.label ?? 'Twin rings'],
+      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Jersey and shorts share it.`],
       ['Logo', config.logo ? `Uploaded, ${getPlacementLabel(config.logoPlacement)}` : 'None'],
       ['Player name', config.playerName.trim() || 'None'],
       ['Number', config.playerNumber.trim() || 'None'],
@@ -1050,8 +1053,8 @@ export function KitStudio({
                       />
                     </div>
                     <p className="panel-note kit-part-note">
-                      The shorts use the jersey pattern ({pattern.label}) with the pattern color. The socks stay solid with a
-                      stripe.
+                      The shorts use the jersey pattern ({pattern.label}) with the pattern color. The shape has a gathered
+                      waist, a ribbed waistband, two legs with drape folds, side panels, seams and hem trim.
                     </p>
                   </>
                 )}
@@ -1089,9 +1092,24 @@ export function KitStudio({
                         large
                       />
                     </div>
+                    <span className="detail-label field-gap">Stripe design</span>
+                    <div className="option-grid sock-pattern-options" role="group" aria-label="Sock stripe design">
+                      {socksPatterns.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className={config.socksPattern === item.id ? 'selected' : ''}
+                          aria-pressed={config.socksPattern === item.id}
+                          onClick={() => update({ socksPattern: item.id as SocksPattern })}
+                        >
+                          {item.label}
+                          <small>{item.detail}</small>
+                        </button>
+                      ))}
+                    </div>
                     <p className="panel-note kit-part-note">
-                      The socks have a top cuff, two stripes and an optional KENEAN wordmark. Set the wordmark in
-                      Personalization.
+                      The sock covers the calf, ankle, heel, foot, sole and toe. The stripe color also colors the heel and
+                      toe blocks. Set the KENEAN wordmark in Personalization.
                     </p>
                   </>
                 )}
@@ -1102,7 +1120,7 @@ export function KitStudio({
               <>
                 <h3 className="step-title">Select a pattern</h3>
                 <p className="step-help">Patterns are drawn inside the garment shape. They use the pattern color below.</p>
-                <p className="panel-note pattern-kit-note">The pattern covers the jersey and the matching shorts. The socks stay solid with a stripe.</p>
+                <p className="panel-note pattern-kit-note">The pattern covers the jersey and the matching shorts. The socks stay solid. Pick the sock stripe design in Colors › Socks.</p>
                 {patternGroups.map(({ group, items }) => (
                   <div className="pattern-group" key={group}>
                     <span className="detail-label">{group}</span>

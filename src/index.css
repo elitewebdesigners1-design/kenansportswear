@@ -22,7 +22,8 @@ button { border: 0; background: none; color: inherit; cursor: pointer; }
 a { color: inherit; text-decoration: none; }
 img { display: block; }
 
-.app-shell { overflow-x: hidden; }
+/* clip keeps the page from scrolling sideways without breaking position: sticky inside. */
+.app-shell { overflow-x: clip; }
 
 /* ---------- Announcement ---------- */
 .announcement {

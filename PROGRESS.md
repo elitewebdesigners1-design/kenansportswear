@@ -206,3 +206,15 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Kit view tabs: Complete kit / Jersey / Shorts / Socks with per-view camera framing. Garment tabs in the Colors step switch the controls. Match Complete Kit / Customize Separately modes; matching follows jersey colours, separate keeps own colours.
 - Review, cart and saved design data include shorts, socks and kit mode.
 - Verified in Chromium: home (1440 and 390 sizes), shop, product modal, studio views, kit matching logic, add to cart. Typecheck, lint and build pass.
+
+## 2026-12-27 — Cinematic collection reel, realistic shorts and full socks, depth pass
+
+- Collection reel (src/components/CollectionReel.tsx): the home and shop product rows are now a horizontal cinematic row. On wide screens the row pins on a warm ivory stage and vertical page scroll moves it sideways. Each piece holds centred at full size, then glides to the next; neighbours stay smaller, staggered and partly visible at the sides. Image parallax, focus shadow, progress bar, 01 / 04 counter, and an end card with "Design your kit".
+- Small screens and reduced motion: the same row scrolls sideways by touch with scroll snapping, so the page never hijacks vertical scroll. Resizing between the two modes clears the focus transforms.
+- Fix: .app-shell overflow-x is now clip, so position: sticky works inside the page.
+- Category chips, search, sort and count remain real and work with the reel. Product frame opens the product detail; Add to bag works.
+- Shorts (3D): rebuilt with a gathered hip, ribbed elastic waistband, two flared legs with drape folds, side panels, inseams, double hem stitch, hem trim and the optional number patch. Physical fabric material with sheen plus a RoomEnvironment light map.
+- Socks (3D): new full sock — ribbed calf cuff, calf with ankle wrinkles, a heel, a full foot with a flat sole and a rounded toe, heel and toe blocks in the stripe colour, cuff seam, toe seam and the KENEAN wordmark. Stripe design control: Twin rings, Single band, Hoops, No stripe.
+- Depth pass: studio light map, warm rim light, larger shadow map, cloth sheen on jersey, shorts and socks; layered shadows and hover sheen on frames, cards and buttons.
+- Note: smoothstep in garment.ts is now clamped; this fixed socks parts that flared out at low v.
+- Checked in Chromium at 1366 wide and 390 wide: reel pin, hold and glide, counter, end card, product detail, chips, search, sort, mobile swipe snap, studio complete kit, shorts, socks front/back and the sock stripe designs. Typecheck, lint and build pass.

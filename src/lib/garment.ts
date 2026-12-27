@@ -22,7 +22,11 @@ const TORSO_PROFILE: ProfileKey[] = [
   { t: 1, y: 0.9, rx: 0.8, rz: 0.292 },
 ];
 
-const smoothstep = (x: number) => x * x * (3 - 2 * x);
+/* Clamped so values outside 0..1 do not blow up. */
+const smoothstep = (x: number) => {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+};
 const superPower = 0.78;
 
 function profileAt(v: number) {
@@ -449,90 +453,134 @@ function paintPattern(
    ===================================================================== */
 
 const SHORTS = {
-  waistY: -1.12,
-  waistRx: 0.56,
-  waistRz: 0.27,
-  waistBandY: -1.03,
-  hipY: -1.66,
-  hipRx: 0.64,
-  hipRz: 0.32,
-  legTopY: -1.42,
-  hemY: -2.18,
-  legRx: 0.345,
-  legRz: 0.29,
+  bandY: -1.015,
+  waistY: -1.1,
+  waistRx: 0.555,
+  waistRz: 0.265,
+  bandRx: 0.55,
+  bandRz: 0.26,
+  hipY: -1.64,
+  hipRx: 0.648,
+  hipRz: 0.33,
+  legTopY: -1.4,
+  hemY: -2.16,
+  legRx: 0.35,
+  legRz: 0.295,
   legX: 0.3,
 };
 
+function kitTube(points: THREE.Vector3[], closed: boolean, radius: number, segments = 120) {
+  return new THREE.TubeGeometry(
+    new THREE.CatmullRomCurve3(points, closed, 'centripetal'),
+    segments,
+    radius,
+    6,
+    closed,
+  );
+}
+
+/* Hip: elastic gathers under the waistband and a fuller seat at the back. */
 export function shortsHipPoint(u: number, v: number, target: THREE.Vector3) {
   const angle = u * TAU;
   const k = smoothstep(v);
   const y = SHORTS.waistY + (SHORTS.hipY - SHORTS.waistY) * v;
-  const rx = SHORTS.waistRx + (SHORTS.hipRx - SHORTS.waistRx) * k;
-  const rz = SHORTS.waistRz + (SHORTS.hipRz - SHORTS.waistRz) * k;
-  target.set(sq(Math.cos(angle), 0.82) * rx, y, sq(Math.sin(angle), 0.82) * rz);
+  const gather =
+    1 + (0.013 * Math.sin(angle * 16) + 0.007 * Math.sin(angle * 7 + 1.3)) * Math.pow(1 - v, 2.2);
+  const rx =
+    (SHORTS.waistRx + (SHORTS.hipRx - SHORTS.waistRx) * k + 0.026 * Math.sin(Math.PI * v) * (1 - v)) * gather;
+  const rz = (SHORTS.waistRz + (SHORTS.hipRz - SHORTS.waistRz) * k) * gather;
+  const back = Math.max(0, -Math.sin(angle));
+  target.set(sq(Math.cos(angle), 0.84) * rx, y, sq(Math.sin(angle), 0.84) * rz * (1 + 0.045 * back * k));
   return target;
 }
 
-/* Waistband band that rises behind the jersey hem. */
+/* Elastic waistband: rounded and slightly proud of the body. v 0 top to 1 bottom. */
 export function shortsWaistPoint(u: number, v: number, target: THREE.Vector3) {
   const angle = u * TAU;
-  const y = SHORTS.waistY + (SHORTS.waistBandY - SHORTS.waistY) * v;
-  const rx = SHORTS.waistRx - 0.012 + 0.014 * v;
-  const rz = SHORTS.waistRz - 0.010 + 0.012 * v;
-  target.set(sq(Math.cos(angle), 0.82) * rx, y, sq(Math.sin(angle), 0.82) * rz);
+  const y = SHORTS.bandY + (SHORTS.waistY - SHORTS.bandY) * v;
+  const swell = 1 + 0.032 * Math.sin(Math.PI * Math.min(1, v * 1.08));
+  const rx = (SHORTS.bandRx + (SHORTS.waistRx - SHORTS.bandRx) * v) * swell;
+  const rz = (SHORTS.bandRz + (SHORTS.waistRz - SHORTS.bandRz) * v) * swell;
+  target.set(sq(Math.cos(angle), 0.84) * rx, y, sq(Math.sin(angle), 0.84) * rz);
   return target;
 }
 
-/* One leg. The two legs overlap at x = 0 and form the crotch. */
+/* One leg: slight flare to the hem with soft drape folds. */
 export function shortsLegPoint(side: number, u: number, v: number, target: THREE.Vector3) {
   const angle = u * TAU;
   const y = SHORTS.legTopY + (SHORTS.hemY - SHORTS.legTopY) * v;
-  const cx = side * (SHORTS.legX + 0.055 * v);
-  const rx = SHORTS.legRx * (1 - 0.07 * v);
-  const rz = SHORTS.legRz * (1 - 0.05 * v);
-  target.set(cx + sq(Math.cos(angle), 0.85) * rx, y, sq(Math.sin(angle), 0.85) * rz);
+  const cx = side * (SHORTS.legX + 0.06 * v);
+  const drape = Math.sin(Math.PI * Math.min(1, v * 0.92));
+  const fold = 1 + (0.018 * Math.sin(angle * 3 + side * 0.8) + 0.011 * Math.sin(angle * 5 - 1.1)) * drape;
+  const rx = SHORTS.legRx * (1 - 0.045 * v) * fold;
+  const rz = SHORTS.legRz * (1 - 0.03 * v) * fold;
+  target.set(cx + sq(Math.cos(angle), 0.88) * rx, y, sq(Math.sin(angle), 0.88) * rz);
   return target;
 }
 
-export const buildShortsHip = () => buildGrid(shortsHipPoint, 96, 22, 0, 1, 0, 1);
+export const buildShortsHip = () => buildGrid(shortsHipPoint, 128, 28, 0, 1, 0, 1);
 
-/* v runs downward on shorts and socks, so offset uses a negative value to go outward. */
-export const buildShortsWaistband = () =>
-  buildGrid(shortsWaistPoint, 64, 4, 0, 1, 0, 1, -0.006);
+/* v runs downward on shorts, so buildGrid offsets use negative values to go outward. */
+export const buildShortsWaistband = () => buildGrid(shortsWaistPoint, 96, 8, 0, 1, 0, 1, -0.005);
 
 export const buildShortsLeg = (side: number) =>
-  buildGrid((u, v, target) => shortsLegPoint(side, u, v, target), 48, 26, 0, 1, 0, 1);
+  buildGrid((u, v, target) => shortsLegPoint(side, u, v, target), 64, 32, 0, 1, 0, 1);
 
 /* Hem trim band at the bottom of each leg. */
 export const buildShortsLegTrim = (side: number) =>
-  buildGrid(
-    (u, v, target) => shortsLegPoint(side, u, 0.94 + v * 0.06, target),
-    48,
-    3,
-    0,
-    1,
-    0,
-    1,
-    -0.007,
-  );
+  buildGrid((u, v, target) => shortsLegPoint(side, u, 0.948 + v * 0.052, target), 64, 4, 0, 1, 0, 1, -0.007);
 
-/* Side stripe that runs down the hip and the outside of the leg. */
+/* Side panels: a stripe down the hip and the outside of each leg. */
 export const buildShortsHipStripe = (uCenter: number) =>
-  buildGrid(shortsHipPoint, 6, 20, uCenter - 0.03, uCenter + 0.03, 0.02, 1, -0.005);
+  buildGrid(shortsHipPoint, 8, 24, uCenter - 0.029, uCenter + 0.029, 0.015, 1, -0.005);
 
 export const buildShortsLegStripe = (side: number) => {
   const center = side > 0 ? 0 : 0.5;
   return buildGrid(
     (u, v, target) => shortsLegPoint(side, center + u, v, target),
-    5,
-    24,
-    -0.03,
-    0.03,
+    6,
+    28,
+    -0.029,
+    0.029,
     0,
-    0.94,
+    0.948,
     -0.006,
   );
 };
+
+/* Seam line that follows the inner or outer side of one leg. */
+export function buildShortsLegSeam(
+  side: number,
+  uCenter: number,
+  v0 = 0.02,
+  v1 = 0.95,
+  offset = 0.008,
+  radius = 0.0042,
+) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= 30; i += 1) {
+    const v = v0 + ((v1 - v0) * i) / 30;
+    const p = shortsLegPoint(side, uCenter, v, new THREE.Vector3());
+    const cx = side * (SHORTS.legX + 0.06 * v);
+    const out = new THREE.Vector3(p.x - cx, 0, p.z);
+    if (out.lengthSq() > 1e-6) out.normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return kitTube(points, false, radius, 80);
+}
+
+/* Ring seam around one leg (hem stitch). */
+export function buildShortsLegRing(side: number, v: number, offset = 0.009, radius = 0.0045) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < 72; i += 1) {
+    const u = i / 72;
+    const p = shortsLegPoint(side, u, v, new THREE.Vector3());
+    const cx = side * (SHORTS.legX + 0.06 * v);
+    const out = new THREE.Vector3(p.x - cx, 0, p.z).normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return kitTube(points, true, radius, 120);
+}
 
 export function buildShortsRingSeam(
   point: (u: number, v: number, target: THREE.Vector3) => void,
@@ -553,61 +601,132 @@ export function buildShortsRingSeam(
     if (out.lengthSq() > 1e-6) out.normalize();
     points.push(p.addScaledVector(out, offset));
   }
-  return new THREE.TubeGeometry(
-    new THREE.CatmullRomCurve3(points, closed, 'centripetal'),
-    closed ? 160 : 80,
-    radius,
-    6,
-    closed,
-  );
+  return kitTube(points, closed, radius, closed ? 160 : 80);
 }
 
-const sockPointFn = (side: number) => (u: number, v: number, target: THREE.Vector3) =>
-  sockPoint(side, u, v, target);
-
-/* ---------------- Socks ---------------- */
+/* ---------------- Socks: calf, ankle, heel, foot, sole and toe ---------------- */
 
 const SOCK = {
-  topY: -2.26,
-  bottomY: -3.06,
-  topRx: 0.105,
-  topRz: 0.1,
-  bottomRx: 0.088,
-  bottomRz: 0.084,
   x: 0.305,
+  topY: -2.18,
+  ankleY: -2.99,
+  soleY: -3.115,
+  heelZ: -0.14,
+  toeZ: 0.36,
 };
 
-export function sockPoint(side: number, u: number, v: number, target: THREE.Vector3) {
+function sockLegRadius(v: number) {
+  const top = 0.106;
+  const calf = 0.121;
+  const ankle = 0.087;
+  if (v < 0.28) return top + (calf - top) * smoothstep(v / 0.28);
+  return calf + (ankle - calf) * Math.pow(smoothstep((v - 0.28) / 0.72), 1.2);
+}
+
+function sockLegScaled(side: number, u: number, v: number, target: THREE.Vector3, scale: number) {
   const angle = u * TAU;
-  const y = SOCK.topY + (SOCK.bottomY - SOCK.topY) * v;
-  const calf = 1 + 0.09 * Math.sin(Math.PI * Math.min(1, v * 1.35));
-  const rx = (SOCK.topRx + (SOCK.bottomRx - SOCK.topRx) * v) * calf;
-  const rz = (SOCK.topRz + (SOCK.bottomRz - SOCK.topRz) * v) * calf;
-  target.set(side * SOCK.x + Math.cos(angle) * rx, y, Math.sin(angle) * rz);
+  const y = SOCK.topY + (SOCK.ankleY - SOCK.topY) * v;
+  /* Ribbed cuff, soft wrinkles above the heel, gentle knit waviness. */
+  const collar = 1 + 0.04 * Math.exp(-v * 14);
+  const wrinkle = smoothstep((v - 0.76) / 0.24);
+  const folds =
+    1 + wrinkle * (0.03 * Math.sin(v * 52 + Math.cos(angle * 2) * 1.7) + 0.02 * Math.sin(angle * 3 + v * 8));
+  const r = sockLegRadius(v) * collar * folds * scale;
+  target.set(side * SOCK.x + Math.cos(angle) * r, y, Math.sin(angle) * r * 1.06);
   return target;
 }
 
-export const buildSockBody = (side: number) =>
-  buildGrid(sockPointFn(side), 36, 22, 0, 1, 0, 1);
+export function sockLegPoint(side: number, u: number, v: number, target: THREE.Vector3) {
+  return sockLegScaled(side, u, v, target, 1);
+}
+
+function footWidth(s: number) {
+  if (s < 0.34) return 0.068 + (0.083 - 0.068) * smoothstep(s / 0.34);
+  if (s < 0.72) return 0.083 + (0.095 - 0.083) * smoothstep((s - 0.34) / 0.38);
+  return 0.095 + (0.056 - 0.095) * smoothstep((s - 0.72) / 0.28);
+}
+
+function footHeight(s: number) {
+  if (s < 0.3) return 0.128 + (0.108 - 0.128) * smoothstep(s / 0.3);
+  if (s < 0.68) return 0.108 + (0.082 - 0.108) * smoothstep((s - 0.3) / 0.38);
+  return 0.082 + (0.056 - 0.082) * smoothstep((s - 0.68) / 0.32);
+}
+
+/* Foot loft from the back of the heel (s 0) to the toe tip (s 1). */
+function sockFootScaled(side: number, u: number, s: number, target: THREE.Vector3, scale: number) {
+  const angle = u * TAU;
+  const z = SOCK.heelZ + (SOCK.toeZ - SOCK.heelZ) * s;
+  const round = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(2 * s - 1), 8)));
+  const hBase = footHeight(s);
+  const w = footWidth(s) * round * scale;
+  const h = hBase * round * scale;
+  const cy = SOCK.soleY + hBase;
+  const cosA = Math.cos(angle);
+  const sinA = Math.sin(angle);
+  /* The underside is boxier than the top so the sole rests flat on the ground. */
+  const yLocal = sinA < 0 ? -Math.pow(Math.abs(sinA), 0.6) * h : Math.pow(Math.abs(sinA), 0.85) * h;
+  target.set(side * SOCK.x + sq(cosA, 0.82) * w, cy + yLocal, z);
+  return target;
+}
+
+export const buildSockLeg = (side: number) =>
+  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1), 44, 34, 0, 1, 0, 1);
+
+export const buildSockFoot = (side: number) =>
+  buildGrid((u, v, target) => sockFootScaled(side, u, v, target, 1), 40, 34, 0, 1, 0, 1);
 
 export const buildSockCuff = (side: number) =>
-  buildGrid((u, v, target) => sockPoint(side, u, v * 0.2, target), 36, 4, 0, 1, 0, 1, -0.007);
+  buildGrid((u, v, target) => sockLegScaled(side, u, v * 0.185, target, 1.022), 44, 5, 0, 1, 0, 1);
 
 export const buildSockStripe = (side: number, v0: number, v1: number) =>
   buildGrid(
-    (u, v, target) => sockPoint(side, u, v0 + (v1 - v0) * v, target),
-    36,
+    (u, v, target) => sockLegScaled(side, u, v0 + (v1 - v0) * v, target, 1.014),
+    44,
     2,
     0,
     1,
     0,
     1,
-    -0.0065,
   );
 
-/* Small front patch for the sock wordmark. */
+/* Heel and toe blocks in the stripe colour (part of the foot loft). */
+export const buildSockFootBlock = (side: number, s0: number, s1: number) =>
+  buildGrid(
+    (u, v, target) => sockFootScaled(side, u, s0 + (s1 - s0) * v, target, 1.03),
+    40,
+    6,
+    0,
+    1,
+    0,
+    1,
+  );
+
+/* Front of the calf patch for the wordmark. */
 export const buildSockPatch = (side: number) =>
-  buildGrid(sockPointFn(side), 12, 6, 0.36, 0.14, 0.52, 0.65, -0.0065);
+  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1.016), 12, 6, 0.38, 0.12, 0.44, 0.58);
+
+/* Stitch ring around the leg (cuff join) and around the toe box. */
+export function buildSockRingSeam(side: number, v: number, offset = 0.009, radius = 0.0035) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < 72; i += 1) {
+    const p = sockLegScaled(side, i / 72, v, new THREE.Vector3(), 1);
+    const out = new THREE.Vector3(p.x - side * SOCK.x, 0, p.z).normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return kitTube(points, true, radius, 120);
+}
+
+export function buildSockToeSeam(side: number, offset = 0.004) {
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i < 48; i += 1) {
+    const u = i / 48;
+    const p = sockFootScaled(side, u, 0.93, new THREE.Vector3(), 1.0);
+    const out = new THREE.Vector3(p.x - side * SOCK.x, p.y - (SOCK.soleY + footHeight(0.93)), p.z - SOCK.toeZ);
+    if (out.lengthSq() > 1e-6) out.normalize();
+    points.push(p.addScaledVector(out, offset));
+  }
+  return kitTube(points, true, 0.003, 90);
+}
 
 /* Small front patch for the shorts number. */
 export const buildShortsNumberPatch = (side: number) => {
@@ -675,6 +794,31 @@ export function createWeaveTexture(repeatX = 26, repeatY = 34): THREE.CanvasText
   for (let x = 0; x < 256; x += 4) {
     context.fillStyle = 'rgba(0,0,0,0.06)';
     context.fillRect(x, 0, 1, 256);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(repeatX, repeatY);
+  texture.anisotropy = 4;
+  return texture;
+}
+
+/* Ribbed knit for cuffs, waistbands and sock uppers. */
+export function createRibTexture(repeatX = 60, repeatY = 1): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas 2D context is not available.');
+  context.fillStyle = '#808080';
+  context.fillRect(0, 0, 256, 64);
+  for (let x = 0; x < 256; x += 8) {
+    const gradient = context.createLinearGradient(x, 0, x + 8, 0);
+    gradient.addColorStop(0, 'rgba(0,0,0,0.55)');
+    gradient.addColorStop(0.45, 'rgba(255,255,255,0.5)');
+    gradient.addColorStop(1, 'rgba(0,0,0,0.55)');
+    context.fillStyle = gradient;
+    context.fillRect(x, 0, 8, 64);
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;

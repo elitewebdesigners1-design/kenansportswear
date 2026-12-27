@@ -7,6 +7,14 @@ export type GarmentId = 'jersey' | 'shorts' | 'socks';
 export type KitMode = 'match' | 'separate';
 export type KitViewMode = 'complete' | GarmentId;
 
+export type SocksPattern = 'rings' | 'band' | 'hoops' | 'solid';
+export const socksPatterns: { id: SocksPattern; label: string; detail: string }[] = [
+  { id: 'rings', label: 'Twin rings', detail: 'Two classic rings below the cuff' },
+  { id: 'band', label: 'Single band', detail: 'One wide band below the cuff' },
+  { id: 'hoops', label: 'Hoops', detail: 'Thin repeated hoops down the calf' },
+  { id: 'solid', label: 'No stripe', detail: 'Cuff and foot only' },
+];
+
 export type ShortsKey = 'shortsBody' | 'shortsPanel' | 'shortsWaist' | 'shortsTrim';
 export type SocksKey = 'socksBody' | 'socksCuff' | 'socksStripe';
 export type KitPartKey = ZoneKey | ShortsKey | SocksKey;
@@ -27,7 +35,7 @@ export const shortsZones: { key: ShortsKey; label: string }[] = [
 export const socksZones: { key: SocksKey; label: string }[] = [
   { key: 'socksBody', label: 'Sock body' },
   { key: 'socksCuff', label: 'Upper cuff' },
-  { key: 'socksStripe', label: 'Stripe' },
+  { key: 'socksStripe', label: 'Stripe, heel & toe' },
 ];
 
 export type KitStyle = {
@@ -212,6 +220,7 @@ export type KitConfig = {
   socksStripe: string;
   shortsNumber: boolean;
   socksBrand: boolean;
+  socksPattern: SocksPattern;
 };
 
 export const defaultConfig: KitConfig = {
@@ -246,6 +255,7 @@ export const defaultConfig: KitConfig = {
   socksStripe: '#E1A928',
   shortsNumber: true,
   socksBrand: true,
+  socksPattern: 'rings',
 };
 
 export type StudioProduct = {

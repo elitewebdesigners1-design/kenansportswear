@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KitStudio } from '@/components/Customizer';
+import { CollectionReel } from '@/components/CollectionReel';
 import { Gallery, GalleryDetail } from '@/components/Gallery';
 import { Reveal } from '@/components/Reveal';
 import { colorName, sizeSummary, type CustomDesign } from '@/lib/studio';
@@ -230,6 +231,7 @@ function App() {
             setSort={setSort}
             onProduct={(product) => setDetailProduct(product)}
             onAdd={addToCart}
+            onCustom={() => navigate('custom')}
           />
         )}
         {page === 'custom' && (
@@ -483,38 +485,42 @@ function Home({
           </h1>
           <p>Real kit. Clear identity. Built for the game in front of you.</p>
         </div>
-        <div className="shop-layout">
-          <aside className="shop-filters">
-            <div className="filter-label">Category</div>
-            <div className="filter-list">
-              {(['All', 'Football kits', 'Tracksuits', 'Training wear'] as Category[]).map((item) => (
-                <button key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>
-                  {item}
-                </button>
-              ))}
-            </div>
-            <div className="filter-label">Sort</div>
+        <div className="collection-tools">
+          <div className="filter-list collection-chips" role="group" aria-label="Category">
+            {(['All', 'Football kits', 'Tracksuits', 'Training wear'] as Category[]).map((item) => (
+              <button key={item} className={category === item ? 'active' : ''} aria-pressed={category === item} onClick={() => setCategory(item)}>
+                {item}
+              </button>
+            ))}
+          </div>
+          <div className="collection-tools-right">
+            <span className="shop-count">
+              {visibleProducts.length} pieces <span>Available now</span>
+            </span>
             <label className="sort-box">
               <SlidersHorizontal size={14} />
-              <select value={sort} onChange={(event) => setSort(event.target.value)}>
+              <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort pieces">
                 <option value="featured">Featured</option>
                 <option value="price-low">Price: low to high</option>
                 <option value="price-high">Price: high to low</option>
               </select>
               <ChevronDown size={13} />
             </label>
-          </aside>
-          <div>
-            <div className="shop-count">
-              {visibleProducts.length} pieces <span>Available now</span>
-            </div>
-            <div className="shop-grid">
-              {visibleProducts.map((product, index) => (
-                <ProductCard key={product.id} product={product} index={index} onProduct={onProduct} onAdd={onAdd} />
-              ))}
-            </div>
           </div>
         </div>
+        {visibleProducts.length > 0 ? (
+          <CollectionReel
+            products={visibleProducts}
+            onProduct={onProduct}
+            onAdd={onAdd}
+            onCustom={() => navigate('custom')}
+          />
+        ) : (
+          <div className="empty-results">
+            <h2>No pieces found.</h2>
+            <p>Try another category.</p>
+          </div>
+        )}
         <section className="team-order">
           <div>
             <p className="eyebrow">For the whole squad</p>
@@ -536,38 +542,6 @@ function Home({
   );
 }
 
-function ProductCard({
-  product,
-  index,
-  onProduct,
-  onAdd,
-}: {
-  product: Product;
-  index: number;
-  onProduct: (product: Product) => void;
-  onAdd: (product: Product, size?: string) => void;
-}) {
-  return (
-    <article className="product-card" onClick={() => onProduct(product)}>
-      <div className="product-image">
-        <img src={product.image} alt={product.name} />
-        <span className="product-index">0{index + 1}</span>
-        <span className="product-tag">{product.tag}</span>
-      </div>
-      <div className="product-info">
-        <div>
-          <h3>{product.name}</h3>
-          <p>{product.category}</p>
-        </div>
-        <strong>{money(product.price)}</strong>
-      </div>
-      <button className="card-add-button" onClick={(event) => { event.stopPropagation(); onAdd(product); }}>
-        Add to cart <Plus size={14} />
-      </button>
-    </article>
-  );
-}
-
 /* =================== SHOP PAGE =================== */
 function Shop({
   search,
@@ -578,6 +552,7 @@ function Shop({
   setSort,
   onProduct,
   onAdd,
+  onCustom,
 }: {
   search: string;
   setSearch: (value: string) => void;
@@ -587,6 +562,7 @@ function Shop({
   setSort: (value: string) => void;
   onProduct: (product: Product) => void;
   onAdd: (product: Product, size?: string) => void;
+  onCustom: () => void;
 }) {
   const filtered = useMemo(
     () =>
@@ -611,52 +587,46 @@ function Shop({
         </h1>
         <p>Real kit. Clear identity. Built for the game in front of you.</p>
       </div>
-      <div className="shop-layout">
-        <aside className="shop-filters">
-          <div className="filter-label">Category</div>
-          <div className="filter-list">
-            {(['All', 'Football kits', 'Tracksuits', 'Training wear'] as Category[]).map((item) => (
-              <button key={item} className={category === item ? 'active' : ''} onClick={() => setCategory(item)}>
-                {item}
-              </button>
-            ))}
-          </div>
-          <div className="filter-label">Search</div>
+      <div className="collection-tools">
+        <div className="filter-list collection-chips" role="group" aria-label="Category">
+          {(['All', 'Football kits', 'Tracksuits', 'Training wear'] as Category[]).map((item) => (
+            <button key={item} className={category === item ? 'active' : ''} aria-pressed={category === item} onClick={() => setCategory(item)}>
+              {item}
+            </button>
+          ))}
+        </div>
+        <div className="collection-tools-right">
           <label className="search-box">
             <Search size={14} />
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search pieces" />
+            <input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search pieces"
+              aria-label="Search pieces"
+            />
           </label>
-          <div className="filter-label" style={{ marginTop: '24px' }}>
-            Sort by
-          </div>
           <label className="sort-box">
             <SlidersHorizontal size={14} />
-            <select value={sort} onChange={(event) => setSort(event.target.value)}>
+            <select value={sort} onChange={(event) => setSort(event.target.value)} aria-label="Sort pieces">
               <option value="featured">Featured</option>
               <option value="price-low">Price: low to high</option>
               <option value="price-high">Price: high to low</option>
             </select>
             <ChevronDown size={13} />
           </label>
-        </aside>
-        <div>
-          <div className="shop-count">
+          <span className="shop-count">
             {filtered.length} pieces <span>Available now</span>
-          </div>
-          {filtered.length > 0 ? (
-            <div className="shop-grid">
-              {filtered.map((product, index) => (
-                <ProductCard key={product.id} product={product} index={index} onProduct={onProduct} onAdd={onAdd} />
-              ))}
-            </div>
-          ) : (
-            <div className="empty-results">
-              <h2>No pieces found.</h2>
-              <p>Try another search or category.</p>
-            </div>
-          )}
+          </span>
         </div>
       </div>
+      {filtered.length > 0 ? (
+        <CollectionReel products={filtered} onProduct={onProduct} onAdd={onAdd} onCustom={onCustom} />
+      ) : (
+        <div className="empty-results">
+          <h2>No pieces found.</h2>
+          <p>Try another search or category.</p>
+        </div>
+      )}
       <section className="team-order">
         <div>
           <p className="eyebrow">For the whole squad</p>
