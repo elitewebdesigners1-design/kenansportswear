@@ -53,8 +53,15 @@ const sq = (value: number, power: number) =>
 export function torsoPoint(u: number, v: number, target: THREE.Vector3) {
   const angle = u * TAU;
   const { y, rx, rz } = profileAt(v);
-  const x = sq(Math.cos(angle), superPower) * rx * (1 + (v > 0.9 ? -(v - 0.9) * 0.22 : 0));
-  const z = sq(Math.sin(angle), superPower) * rz;
+  let x = sq(Math.cos(angle), superPower) * rx * (1 + (v > 0.9 ? -(v - 0.9) * 0.22 : 0));
+  let z = sq(Math.sin(angle), superPower) * rz;
+  /* Natural drape folds: soft ripples that gather toward the hem and the sides. */
+  const hemFold = smoothstep((0.44 - v) / 0.44);
+  const drape =
+    (Math.sin(angle * 6 + v * 11) * 0.0105 + Math.sin(angle * 3 - v * 16 + 0.7) * 0.0065) * hemFold;
+  const ripple = drape + Math.sin(Math.PI * Math.min(1, Math.max(0, v))) * 0.0045 * Math.sin(angle * 5 + v * 7);
+  x += Math.cos(angle) * ripple;
+  z += Math.sin(angle) * ripple * 1.15;
   target.set(x, y, z);
   return target;
 }
@@ -144,7 +151,9 @@ export function sleevePoint(
   const depth = new THREE.Vector3(0, 0, 1);
   const inPlane = new THREE.Vector3().crossVectors(depth, tangent).normalize();
   const normal = new THREE.Vector3().crossVectors(tangent, inPlane).normalize();
-  const radius = sleeveRadius(long, s);
+  /* Soft sleeve drape folds toward the elbow and cuff. */
+  const folds = 1 + 0.026 * smoothstep((s - 0.28) / 0.72) * Math.sin(theta * 3 + s * 8 + side * 1.3);
+  const radius = sleeveRadius(long, s) * folds;
   target
     .copy(center)
     .addScaledVector(inPlane, Math.cos(theta) * radius)

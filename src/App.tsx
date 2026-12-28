@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KitStudio } from '@/components/Customizer';
 import { CollectionReel } from '@/components/CollectionReel';
 import { Gallery, GalleryDetail } from '@/components/Gallery';
-import { Reveal } from '@/components/Reveal';
 import { colorName, sizeSummary, type CustomDesign } from '@/lib/studio';
 import {
   ArrowDownRight,
@@ -447,36 +446,7 @@ function Home({
         </div>
       </section>
 
-      {/* 4. ASYMMETRICAL EDITORIAL LOOKBOOK */}
-      <section className="lookbook">
-        <div className="lookbook-intro">
-          <div>
-            <p className="eyebrow">Lookbook / 2026</p>
-            <h2 className="section-heading">
-              The Field
-              <br />
-              <span>Is Yours.</span>
-            </h2>
-          </div>
-          <p>Editorial moments from the 2026 collection — jerseys styled in real-world settings, built for movement and identity.</p>
-        </div>
-        <div className="lookbook-grid">
-          <Reveal className="lookbook-cell lb-center" delay={0}>
-            <img src="/assets/images/fe0a426b7e49e9a4c69c8f9f69d1c1fa.webp" alt="Kenean football team in black match jerseys" />
-          </Reveal>
-          <Reveal className="lookbook-cell lb-left" delay={160}>
-            <img src="/assets/images/07355e7eb5d7861fa564565173e970c0.webp" alt="Kenean team in white match jerseys" />
-          </Reveal>
-          <Reveal className="lookbook-cell lb-top-right" delay={300}>
-            <img src="/assets/images/753b0aff971bdf7542f0b529ba4bb665.webp" alt="Kenean team portrait in blue tracksuits" />
-          </Reveal>
-          <Reveal className="lookbook-cell lb-bottom-right" delay={440}>
-            <img src="/assets/images/d52b87f05ff163606e4a9dbf8674b719.webp" alt="Kenean team walking in blue tracksuits" />
-          </Reveal>
-        </div>
-      </section>
-
-      {/* 5. SHOP COLLECTION GRID */}
+      {/* 4. SHOP COLLECTION — cinematic horizontal reel */}
       <section className="shop-page">
         <div className="shop-title">
           <p className="eyebrow">The Collection / 2026</p>

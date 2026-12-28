@@ -44,6 +44,7 @@ import {
   shortsWaistPoint,
 } from '@/lib/garment';
 import { getFont, getKitStyle, type KitConfig, type KitViewMode, type ZoneKey } from '@/lib/studio';
+import { loadGarmentAssets, type GarmentAssets } from '@/lib/garmentAssets';
 import { JerseyMockup } from '@/components/JerseyMockup';
 
 /*
@@ -83,15 +84,48 @@ const CAMERA: Record<KitViewMode, { front: THREE.Vector3; side: THREE.Vector3; b
   },
 };
 
-/* Soft cloth sheen shared by the jersey, shorts and socks. */
+/* Soft cloth sheen shared by the shorts and socks. */
 const cloth = {
-  roughness: 0.82,
+  roughness: 0.86,
   metalness: 0,
-  sheen: 0.5,
-  sheenRoughness: 0.62,
+  sheen: 0.42,
+  sheenRoughness: 0.68,
   sheenColor: '#ffffff',
-  envMapIntensity: 0.55,
+  envMapIntensity: 0.45,
 } as const;
+
+/* Woven jersey cloth: matte textile with a gentle sheen, never plastic. */
+const jerseyCloth = {
+  roughness: 0.9,
+  metalness: 0,
+  sheen: 0.28,
+  sheenRoughness: 0.82,
+  sheenColor: '#ffffff',
+  envMapIntensity: 0.32,
+} as const;
+
+type AssetSet = GarmentAssets | null;
+
+/* Map the real fabric texture file on each garment. Falls back to a canvas weave if the file is missing. */
+function useBumpTexture(
+  source: THREE.Texture | undefined,
+  repeatX: number,
+  repeatY: number,
+  fallback: () => THREE.CanvasTexture,
+) {
+  const texture = useMemo(() => {
+    if (!source) return fallback();
+    const clone = source.clone();
+    clone.wrapS = THREE.RepeatWrapping;
+    clone.wrapT = THREE.RepeatWrapping;
+    clone.repeat.set(repeatX, repeatY);
+    clone.needsUpdate = true;
+    return clone;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, repeatX, repeatY]);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return texture;
+}
 
 function StudioEnvironment() {
   const { gl, scene } = useThree();
@@ -264,45 +298,75 @@ function Jersey({
   config,
   activeZone,
   onZoneSelect,
-}: Omit<Props, 'view' | 'zoom' | 'resetToken'>) {
+  assets,
+}: Omit<Props, 'view' | 'zoom' | 'resetToken'> & { assets: AssetSet }) {
   const long = getKitStyle(config.kitStyleId).sleeve === 'long';
   const font = getFont(config.font);
+  const geo = assets?.geometries;
+  const sleeveKey = long ? 'long' : 'short';
 
-  const torsoGeometry = useMemo(() => buildTorso(), []);
-  const yokeGeometry = useMemo(() => buildYoke(), []);
-  const sideLeftGeometry = useMemo(() => buildSidePanel(0, 0.035), []);
-  const sideRightGeometry = useMemo(() => buildSidePanel(0.465, 0.535), []);
-  const sideSeamGeometry = useMemo(() => buildSidePanel(0.965, 1), []);
+  const torsoGeometry = useMemo(() => geo?.jersey_torso ?? buildTorso(), [geo]);
+  const yokeGeometry = useMemo(() => geo?.jersey_yoke ?? buildYoke(), [geo]);
+  const sideLeftGeometry = useMemo(() => geo?.jersey_side_left ?? buildSidePanel(0, 0.035), [geo]);
+  const sideRightGeometry = useMemo(() => geo?.jersey_side_right ?? buildSidePanel(0.465, 0.535), [geo]);
+  const sideSeamGeometry = useMemo(() => geo?.jersey_side_seam ?? buildSidePanel(0.965, 1), [geo]);
   const sleeveGeometry = useMemo(
-    () => [buildSleeve(-1, long), buildSleeve(1, long)],
-    [long],
+    () => [
+      geo?.[`jersey_sleeve_${sleeveKey}_left`] ?? buildSleeve(-1, long),
+      geo?.[`jersey_sleeve_${sleeveKey}_right`] ?? buildSleeve(1, long),
+    ],
+    [geo, long, sleeveKey],
   );
-  const cuffGeometry = useMemo(() => [buildCuff(-1, long), buildCuff(1, long)], [long]);
+  const cuffGeometry = useMemo(
+    () => [
+      geo?.[`jersey_cuff_${sleeveKey}_left`] ?? buildCuff(-1, long),
+      geo?.[`jersey_cuff_${sleeveKey}_right`] ?? buildCuff(1, long),
+    ],
+    [geo, long, sleeveKey],
+  );
   const sleeveCapGeometry = useMemo(
-    () => [buildSleeveCap(-1, long), buildSleeveCap(1, long)],
-    [long],
+    () => [
+      geo?.[`jersey_cap_${sleeveKey}_left`] ?? buildSleeveCap(-1, long),
+      geo?.[`jersey_cap_${sleeveKey}_right`] ?? buildSleeveCap(1, long),
+    ],
+    [geo, long, sleeveKey],
   );
   const collarGeometry = useMemo(
-    () => new THREE.TubeGeometry(collarCurve(), 120, 0.028, 10, true),
-    [],
+    () => geo?.jersey_collar ?? new THREE.TubeGeometry(collarCurve(), 120, 0.028, 10, true),
+    [geo],
   );
 
   /* Manufactured details: hem band, hem stitch, shoulder seam, side seams, armhole and cuff seams. */
-  const hemBandGeometry = useMemo(() => buildHemBand(), []);
-  const hemStitchGeometry = useMemo(() => buildTorsoRingSeam(0.044, 0.009, 0.006), []);
-  const hemStitchUpperGeometry = useMemo(() => buildTorsoRingSeam(0.062, 0.0085, 0.0045), []);
-  const yokeSeamGeometry = useMemo(() => buildYokeSeam(), []);
+  const hemBandGeometry = useMemo(() => geo?.jersey_hem_band ?? buildHemBand(), [geo]);
+  const hemStitchGeometry = useMemo(
+    () => geo?.jersey_hem_stitch_low ?? buildTorsoRingSeam(0.044, 0.009, 0.006),
+    [geo],
+  );
+  const hemStitchUpperGeometry = useMemo(
+    () => geo?.jersey_hem_stitch_upper ?? buildTorsoRingSeam(0.062, 0.0085, 0.0045),
+    [geo],
+  );
+  const yokeSeamGeometry = useMemo(() => geo?.jersey_yoke_seam ?? buildYokeSeam(), [geo]);
   const sideStitchGeometry = useMemo(
-    () => [buildTorsoVerticalSeam(0, 0.03, 0.985, 0.008, 0.005), buildTorsoVerticalSeam(0.5, 0.03, 0.985, 0.008, 0.005)],
-    [],
+    () => [
+      geo?.jersey_side_stitch_left ?? buildTorsoVerticalSeam(0, 0.03, 0.985, 0.008, 0.005),
+      geo?.jersey_side_stitch_right ?? buildTorsoVerticalSeam(0.5, 0.03, 0.985, 0.008, 0.005),
+    ],
+    [geo],
   );
   const armholeSeamGeometry = useMemo(
-    () => [buildSleeveSeamRing(-1, long, 0.18, 0.005), buildSleeveSeamRing(1, long, 0.18, 0.005)],
-    [long],
+    () => [
+      geo?.[`jersey_armhole_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.18, 0.005),
+      geo?.[`jersey_armhole_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.18, 0.005),
+    ],
+    [geo, long, sleeveKey],
   );
   const cuffSeamGeometry = useMemo(
-    () => [buildSleeveSeamRing(-1, long, 0.895, 0.005), buildSleeveSeamRing(1, long, 0.895, 0.005)],
-    [long],
+    () => [
+      geo?.[`jersey_cuff_seam_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.895, 0.005),
+      geo?.[`jersey_cuff_seam_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.895, 0.005),
+    ],
+    [geo, long, sleeveKey],
   );
 
   const bodyTexture = useMemo(
@@ -310,10 +374,9 @@ function Jersey({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [config.body, config.secondary, config.pattern, config.patternIntensity],
   );
-  const weaveTexture = useMemo(() => createWeaveTexture(), []);
+  const weaveTexture = useBumpTexture(assets?.weave, 26, 34, () => createWeaveTexture());
 
   useEffect(() => () => bodyTexture.dispose(), [bodyTexture]);
-  useEffect(() => () => weaveTexture.dispose(), [weaveTexture]);
 
   const logoTexture = useMemo(() => {
     if (!config.logo) return null;
@@ -447,12 +510,11 @@ function Jersey({
     <group position={[0, 0.02, 0]}>
       {/* Torso — lofted body with volume, flatter front and back panels */}
       <mesh geometry={torsoGeometry} castShadow receiveShadow onClick={pick('body')} {...hover}>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
+          {...jerseyCloth}
           map={bodyTexture}
           bumpMap={weaveTexture}
           bumpScale={0.005}
-          roughness={0.78}
-          metalness={0.02}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={bodyHighlight}
@@ -461,12 +523,11 @@ function Jersey({
 
       {/* Shoulder yoke */}
       <mesh geometry={yokeGeometry} castShadow receiveShadow onClick={pick('shoulders')} {...hover}>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
+          {...jerseyCloth}
           color={config.shoulders}
           bumpMap={weaveTexture}
           bumpScale={0.004}
-          roughness={0.76}
-          metalness={0.02}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={shoulderHighlight}
@@ -482,12 +543,11 @@ function Jersey({
           onClick={pick('sidePanel')}
           {...hover}
         >
-          <meshStandardMaterial
+          <meshPhysicalMaterial
+            {...jerseyCloth}
             color={config.sidePanel}
             bumpMap={weaveTexture}
             bumpScale={0.004}
-            roughness={0.8}
-            metalness={0.02}
             side={THREE.DoubleSide}
             emissive="#ffffff"
             emissiveIntensity={sideHighlight}
@@ -497,12 +557,11 @@ function Jersey({
 
       {/* Hem band and hem stitch */}
       <mesh geometry={hemBandGeometry} castShadow receiveShadow onClick={pick('body')} {...hover}>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
+          {...jerseyCloth}
           color={config.body}
           bumpMap={weaveTexture}
           bumpScale={0.004}
-          roughness={0.8}
-          metalness={0.02}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -535,12 +594,11 @@ function Jersey({
           onClick={pick('sleeves')}
           {...hover}
         >
-          <meshStandardMaterial
+          <meshPhysicalMaterial
+            {...jerseyCloth}
             color={config.sleeves}
             bumpMap={weaveTexture}
             bumpScale={0.004}
-            roughness={0.8}
-            metalness={0.02}
             side={THREE.DoubleSide}
             emissive="#ffffff"
             emissiveIntensity={sleeveHighlight}
@@ -549,10 +607,11 @@ function Jersey({
       ))}
       {cuffGeometry.map((geometry, index) => (
         <mesh key={`cuff-${index}`} geometry={geometry} castShadow onClick={pick('collar')} {...hover}>
-          <meshStandardMaterial
+          <meshPhysicalMaterial
+            {...jerseyCloth}
             color={config.collar}
-            roughness={0.74}
-            metalness={0.02}
+            bumpMap={weaveTexture}
+            bumpScale={0.0035}
             side={THREE.DoubleSide}
             emissive="#ffffff"
             emissiveIntensity={collarHighlight}
@@ -587,10 +646,11 @@ function Jersey({
 
       {/* Collar band */}
       <mesh geometry={collarGeometry} castShadow onClick={pick('collar')} {...hover}>
-        <meshStandardMaterial
+        <meshPhysicalMaterial
+          {...jerseyCloth}
           color={config.collar}
-          roughness={0.66}
-          metalness={0.03}
+          bumpMap={weaveTexture}
+          bumpScale={0.004}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={collarHighlight}
@@ -618,33 +678,49 @@ function Jersey({
 }
 
 /* Matching football shorts: gathered hip, elastic waistband, two flared legs with drape folds. */
-function Shorts({ config }: { config: KitConfig }) {
+function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
   const font = getFont(config.font);
-  const hipGeometry = useMemo(() => buildShortsHip(), []);
-  const waistGeometry = useMemo(() => buildShortsWaistband(), []);
-  const legGeometry = useMemo(() => [buildShortsLeg(-1), buildShortsLeg(1)], []);
-  const trimGeometry = useMemo(() => [buildShortsLegTrim(-1), buildShortsLegTrim(1)], []);
-  const hipStripeGeometry = useMemo(() => [buildShortsHipStripe(0), buildShortsHipStripe(0.5)], []);
-  const legStripeGeometry = useMemo(() => [buildShortsLegStripe(-1), buildShortsLegStripe(1)], []);
+  const geo = assets?.geometries;
+  const hipGeometry = useMemo(() => geo?.shorts_hip ?? buildShortsHip(), [geo]);
+  const waistGeometry = useMemo(() => geo?.shorts_waistband ?? buildShortsWaistband(), [geo]);
+  const legGeometry = useMemo(
+    () => [geo?.shorts_leg_left ?? buildShortsLeg(-1), geo?.shorts_leg_right ?? buildShortsLeg(1)],
+    [geo],
+  );
+  const trimGeometry = useMemo(
+    () => [geo?.shorts_trim_left ?? buildShortsLegTrim(-1), geo?.shorts_trim_right ?? buildShortsLegTrim(1)],
+    [geo],
+  );
+  const hipStripeGeometry = useMemo(
+    () => [geo?.shorts_hip_stripe_a ?? buildShortsHipStripe(0), geo?.shorts_hip_stripe_b ?? buildShortsHipStripe(0.5)],
+    [geo],
+  );
+  const legStripeGeometry = useMemo(
+    () => [
+      geo?.shorts_leg_stripe_left ?? buildShortsLegStripe(-1),
+      geo?.shorts_leg_stripe_right ?? buildShortsLegStripe(1),
+    ],
+    [geo],
+  );
   const stitchGeometry = useMemo(
     () => [
-      buildShortsRingSeam(shortsHipPoint, 0.016, 0.012, 0.004),
-      buildShortsLegRing(-1, 0.936, 0.012, 0.004),
-      buildShortsLegRing(1, 0.936, 0.012, 0.004),
-      buildShortsLegRing(-1, 0.982, 0.013, 0.0034),
-      buildShortsLegRing(1, 0.982, 0.013, 0.0034),
+      geo?.shorts_waist_stitch ?? buildShortsRingSeam(shortsHipPoint, 0.016, 0.012, 0.004),
+      geo?.shorts_hem_stitch_left ?? buildShortsLegRing(-1, 0.936, 0.012, 0.004),
+      geo?.shorts_hem_stitch_right ?? buildShortsLegRing(1, 0.936, 0.012, 0.004),
+      geo?.shorts_hem_stitch_low_left ?? buildShortsLegRing(-1, 0.982, 0.013, 0.0034),
+      geo?.shorts_hem_stitch_low_right ?? buildShortsLegRing(1, 0.982, 0.013, 0.0034),
     ],
-    [],
+    [geo],
   );
   const seamGeometry = useMemo(
     () => [
-      buildShortsLegSeam(-1, 0.5, 0.05, 0.93, 0.009, 0.0038),
-      buildShortsLegSeam(1, 0, 0.05, 0.93, 0.009, 0.0038),
-      buildShortsRingSeam(shortsWaistPoint, 0.86, 0.009, 0.0034),
+      geo?.shorts_inseam_left ?? buildShortsLegSeam(-1, 0.5, 0.05, 0.93, 0.009, 0.0038),
+      geo?.shorts_outseam_right ?? buildShortsLegSeam(1, 0, 0.05, 0.93, 0.009, 0.0038),
+      geo?.shorts_waist_seam ?? buildShortsRingSeam(shortsWaistPoint, 0.86, 0.009, 0.0034),
     ],
-    [],
+    [geo],
   );
-  const numberGeometry = useMemo(() => buildShortsNumberPatch(1), []);
+  const numberGeometry = useMemo(() => geo?.shorts_number_patch ?? buildShortsNumberPatch(1), [geo]);
   const shortsTexture = useMemo(() => {
     const texture = createBodyTexture({ ...config, body: config.shortsBody }, false);
     /* Heavier pattern scale so the shorts read like the jersey, not a busy mini print. */
@@ -652,8 +728,8 @@ function Shorts({ config }: { config: KitConfig }) {
     return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [config.shortsBody, config.secondary, config.pattern, config.patternIntensity]);
-  const weaveTexture = useMemo(() => createWeaveTexture(30, 26), []);
-  const ribTexture = useMemo(() => createRibTexture(46, 2), []);
+  const weaveTexture = useBumpTexture(assets?.weave, 30, 26, () => createWeaveTexture(30, 26));
+  const ribTexture = useBumpTexture(assets?.rib, 46, 2, () => createRibTexture(46, 2));
   const numberTexture = useMemo(
     () =>
       config.shortsNumber
@@ -669,8 +745,6 @@ function Shorts({ config }: { config: KitConfig }) {
     [config.shortsNumber, config.playerNumber, config.numberColor, font.family, font.weight],
   );
   useEffect(() => () => shortsTexture.dispose(), [shortsTexture]);
-  useEffect(() => () => weaveTexture.dispose(), [weaveTexture]);
-  useEffect(() => () => ribTexture.dispose(), [ribTexture]);
   useEffect(() => () => numberTexture?.dispose(), [numberTexture]);
 
   const seam = useMemo(() => seamThread(config.shortsBody), [config.shortsBody]);
@@ -771,12 +845,34 @@ function Shorts({ config }: { config: KitConfig }) {
 }
 
 /* Full football socks: ribbed calf, ankle, heel, foot with a flat sole and a rounded toe. */
-function Socks({ config }: { config: KitConfig }) {
-  const legGeometry = useMemo(() => [buildSockLeg(-1), buildSockLeg(1)], []);
-  const footGeometry = useMemo(() => [buildSockFoot(-1), buildSockFoot(1)], []);
-  const cuffGeometry = useMemo(() => [buildSockCuff(-1), buildSockCuff(1)], []);
-  const heelGeometry = useMemo(() => [buildSockFootBlock(-1, 0, 0.22), buildSockFootBlock(1, 0, 0.22)], []);
-  const toeGeometry = useMemo(() => [buildSockFootBlock(-1, 0.8, 1), buildSockFootBlock(1, 0.8, 1)], []);
+function Socks({ config, assets }: { config: KitConfig; assets: AssetSet }) {
+  const geo = assets?.geometries;
+  const legGeometry = useMemo(
+    () => [geo?.socks_leg_left ?? buildSockLeg(-1), geo?.socks_leg_right ?? buildSockLeg(1)],
+    [geo],
+  );
+  const footGeometry = useMemo(
+    () => [geo?.socks_foot_left ?? buildSockFoot(-1), geo?.socks_foot_right ?? buildSockFoot(1)],
+    [geo],
+  );
+  const cuffGeometry = useMemo(
+    () => [geo?.socks_cuff_left ?? buildSockCuff(-1), geo?.socks_cuff_right ?? buildSockCuff(1)],
+    [geo],
+  );
+  const heelGeometry = useMemo(
+    () => [
+      geo?.socks_heel_left ?? buildSockFootBlock(-1, 0, 0.22),
+      geo?.socks_heel_right ?? buildSockFootBlock(1, 0, 0.22),
+    ],
+    [geo],
+  );
+  const toeGeometry = useMemo(
+    () => [
+      geo?.socks_toe_left ?? buildSockFootBlock(-1, 0.8, 1),
+      geo?.socks_toe_right ?? buildSockFootBlock(1, 0.8, 1),
+    ],
+    [geo],
+  );
   const stripeGeometry = useMemo(() => {
     const bands: [number, number][] =
       config.socksPattern === 'rings'
@@ -795,20 +891,29 @@ function Socks({ config }: { config: KitConfig }) {
                 [0.49, 0.512],
               ]
             : [];
-    return [-1, 1].flatMap((side) => bands.map(([v0, v1]) => buildSockStripe(side, v0, v1)));
-  }, [config.socksPattern]);
+    return [-1, 1].flatMap((side) => {
+      const sideKey = side < 0 ? 'left' : 'right';
+      return bands.map(
+        ([v0, v1], index) =>
+          geo?.[`socks_stripe_${config.socksPattern}_${index}_${sideKey}`] ?? buildSockStripe(side, v0, v1),
+      );
+    });
+  }, [config.socksPattern, geo]);
   const seamGeometry = useMemo(
     () => [
-      buildSockRingSeam(-1, 0.185, 0.009, 0.0032),
-      buildSockRingSeam(1, 0.185, 0.009, 0.0032),
-      buildSockToeSeam(-1),
-      buildSockToeSeam(1),
+      geo?.socks_cuff_seam_left ?? buildSockRingSeam(-1, 0.185, 0.009, 0.0032),
+      geo?.socks_cuff_seam_right ?? buildSockRingSeam(1, 0.185, 0.009, 0.0032),
+      geo?.socks_toe_seam_left ?? buildSockToeSeam(-1),
+      geo?.socks_toe_seam_right ?? buildSockToeSeam(1),
     ],
-    [],
+    [geo],
   );
-  const patchGeometry = useMemo(() => [buildSockPatch(-1), buildSockPatch(1)], []);
-  const ribTexture = useMemo(() => createRibTexture(64, 1), []);
-  const knitTexture = useMemo(() => createWeaveTexture(24, 24), []);
+  const patchGeometry = useMemo(
+    () => [geo?.socks_patch_left ?? buildSockPatch(-1), geo?.socks_patch_right ?? buildSockPatch(1)],
+    [geo],
+  );
+  const ribTexture = useBumpTexture(assets?.rib, 64, 1, () => createRibTexture(64, 1));
+  const knitTexture = useBumpTexture(assets?.weave, 24, 24, () => createWeaveTexture(24, 24));
   const brandTexture = useMemo(
     () =>
       config.socksBrand
@@ -824,8 +929,6 @@ function Socks({ config }: { config: KitConfig }) {
         : null,
     [config.socksBrand, config.numberColor],
   );
-  useEffect(() => () => ribTexture.dispose(), [ribTexture]);
-  useEffect(() => () => knitTexture.dispose(), [knitTexture]);
   useEffect(() => () => brandTexture?.dispose(), [brandTexture]);
   const seam = useMemo(() => seamThread(config.socksCuff), [config.socksCuff]);
   const toeSeam = useMemo(() => seamThread(config.socksBody), [config.socksBody]);
@@ -900,7 +1003,7 @@ function Socks({ config }: { config: KitConfig }) {
   );
 }
 
-function Scene(props: Props) {
+function Scene(props: Props & { assets: AssetSet }) {
   const focus = props.focus ?? 'jersey';
   const showJersey = focus === 'jersey' || focus === 'complete';
   const showShorts = focus === 'shorts' || focus === 'complete';
@@ -908,33 +1011,36 @@ function Scene(props: Props) {
   return (
     <>
       <StudioEnvironment />
-      <ambientLight intensity={0.42} />
-      <hemisphereLight args={['#ffffff', '#141a26', 0.55]} />
+      {/* Controlled studio lighting: soft neutral fill, a warm key and dramatic amber and cobalt rim lights. */}
+      <ambientLight intensity={0.26} />
+      <hemisphereLight args={['#dfe8ff', '#0c1424', 0.42]} />
       <directionalLight
-        position={[3.4, 5, 4.2]}
-        intensity={2.5}
+        position={[3.8, 5.2, 4.4]}
+        intensity={2.75}
+        color="#fff2de"
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-bias={-0.0006}
       />
-      <directionalLight position={[-4, 2.4, 2.6]} intensity={0.7} color="#c3d6ff" />
-      <directionalLight position={[0, 3.4, -4.6]} intensity={1.6} color="#ffffff" />
-      <directionalLight position={[-2.6, 0.4, -3.6]} intensity={1.1} color="#ffe2ad" />
-      <directionalLight position={[1, -1.4, 4.2]} intensity={1.2} color="#ffffff" />
-      <spotLight position={[0, -2.4, 2.4]} angle={0.8} penumbra={1} intensity={4} color="#ffe9c4" />
+      <directionalLight position={[-4.2, 2.2, 3.2]} intensity={0.8} color="#a9c4ff" />
+      <directionalLight position={[-3.4, 1.4, -4.4]} intensity={2.1} color="#ffb86b" />
+      <directionalLight position={[3.2, 2.8, -4.2]} intensity={1.45} color="#9db8ff" />
+      <directionalLight position={[0.8, -1.4, 4]} intensity={0.6} color="#ffe6c2" />
+      <spotLight position={[0, 3.8, 2.6]} angle={0.62} penumbra={1} intensity={5.2} color="#fff1d8" />
+      <pointLight position={[0, 0.9, -3.4]} intensity={3.2} distance={9} color="#ff9d4d" />
 
-      {showJersey && <Jersey config={props.config} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
-      {showShorts && <Shorts config={props.config} />}
-      {showSocks && <Socks config={props.config} />}
+      {showJersey && <Jersey config={props.config} assets={props.assets} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
+      {showShorts && <Shorts config={props.config} assets={props.assets} />}
+      {showSocks && <Socks config={props.config} assets={props.assets} />}
 
       <ContactShadows
         position={[0, focus === 'jersey' ? -1.06 : focus === 'shorts' ? -2.17 : -3.12, 0]}
-        opacity={0.5}
+        opacity={0.54}
         scale={focus === 'complete' ? 9 : 5}
-        blur={2.4}
+        blur={2.6}
         far={3.6}
         resolution={512}
-        color="#000000"
+        color="#030812"
         frames={1}
       />
       <CameraRig view={props.view} zoom={props.zoom} focus={focus} resetToken={props.resetToken ?? 0} />
@@ -944,6 +1050,23 @@ function Scene(props: Props) {
 
 export function Jersey3D(props: Props) {
   const [supported] = useState(webglAvailable);
+  const [assets, setAssets] = useState<AssetSet>(null);
+  const [assetError, setAssetError] = useState(false);
+
+  useEffect(() => {
+    if (!supported) return;
+    let alive = true;
+    loadGarmentAssets()
+      .then((loaded) => {
+        if (alive) setAssets(loaded);
+      })
+      .catch(() => {
+        if (alive) setAssetError(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [supported]);
 
   if (!supported) {
     return (
@@ -956,6 +1079,16 @@ export function Jersey3D(props: Props) {
     );
   }
 
+  if (!assets && !assetError) {
+    return (
+      <div className="kit-3d">
+        <div className="kit-3d-loading" role="status">
+          Loading 3D garment models…
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="kit-3d">
       <Canvas
@@ -964,7 +1097,7 @@ export function Jersey3D(props: Props) {
         camera={{ position: HOME.toArray(), fov: 32, near: 0.1, far: 24 }}
         gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
       >
-        <Scene {...props} />
+        <Scene {...props} assets={assets} />
       </Canvas>
     </div>
   );
