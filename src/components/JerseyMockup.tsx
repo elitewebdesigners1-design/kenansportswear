@@ -147,6 +147,94 @@ function PatternLayer({
         </pattern>
       );
       break;
+    case 'hexagon':
+      def = (
+        <pattern id={`${uid}-pat`} width="56" height="96" patternUnits="userSpaceOnUse">
+          <path d="M28 0 L52 14 L52 42 L28 56 L4 42 L4 14 Z" fill={fill} fillOpacity="0.55" />
+          <path d="M28 48 L52 62 L52 90 L28 104 L4 90 L4 62 Z" fill="none" stroke={fill} strokeWidth="4" />
+          <path d="M28 -48 L52 -34 L52 -6 L28 8 L4 -6 L4 -34 Z" fill="none" stroke={fill} strokeWidth="4" />
+        </pattern>
+      );
+      break;
+    case 'honeycomb':
+      def = (
+        <pattern id={`${uid}-pat`} width="18" height="32" patternUnits="userSpaceOnUse">
+          <path d="M9 2 L16 6 L16 14 L9 18 L2 14 L2 6 Z" fill={fill} />
+          <path d="M9 18 L16 22 L16 30 L9 34 L2 30 L2 22 Z" fill={fill} fillOpacity="0.6" />
+        </pattern>
+      );
+      break;
+    case 'micro':
+      def = (
+        <pattern id={`${uid}-pat`} width="12" height="12" patternUnits="userSpaceOnUse">
+          <path d="M6 1 L11 6 L6 11 L1 6 Z" fill={fill} />
+        </pattern>
+      );
+      break;
+    case 'angular':
+      def = (
+        <pattern id={`${uid}-pat`} width="52" height="120" patternUnits="userSpaceOnUse">
+          <path d="M4 0 L30 0 L24 66 L-2 66 Z" fill={fill} />
+          <path d="M34 78 L60 78 L64 120 L38 120 Z" fill={fill} fillOpacity="0.6" />
+        </pattern>
+      );
+      break;
+    case 'block':
+      def = (
+        <pattern id={`${uid}-pat`} width="200" height="260" patternUnits="userSpaceOnUse">
+          <rect x="0" y="0" width="68" height="260" fill={fill} />
+          <path d="M112 0 L200 0 L200 100 Z" fill={fill} />
+          <path d="M200 178 L132 260 L200 260 Z" fill={fill} />
+          <path d="M60 90 L120 58 L140 96 L80 128 Z" fill={fill} fillOpacity="0.55" />
+        </pattern>
+      );
+      break;
+    case 'fade-stripes':
+      def = (
+        <>
+          <linearGradient id={`${uid}-fs`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0" />
+            <stop offset="55%" stopColor={color} stopOpacity={opacity * 0.3} />
+            <stop offset="100%" stopColor={color} stopOpacity={opacity} />
+          </linearGradient>
+          <pattern id={`${uid}-pat`} width="58" height="700" patternUnits="userSpaceOnUse">
+            <rect x="0" y="0" width="27" height="700" fill={`url(#${uid}-fs)`} />
+          </pattern>
+        </>
+      );
+      break;
+    case 'lightning':
+      def = (
+        <pattern id={`${uid}-pat`} width="56" height="96" patternUnits="userSpaceOnUse">
+          <path d="M32 0 L8 52 L24 52 L16 96 L50 40 L33 40 L44 0 Z" fill={fill} />
+        </pattern>
+      );
+      break;
+    case 'waves':
+      def = (
+        <pattern id={`${uid}-pat`} width="120" height="40" patternUnits="userSpaceOnUse">
+          <path d="M0 20 Q30 4 60 20 T120 20" fill="none" stroke={fill} strokeWidth="9" strokeLinecap="round" />
+        </pattern>
+      );
+      break;
+    case 'topographic':
+      def = (
+        <pattern id={`${uid}-pat`} width="110" height="110" patternUnits="userSpaceOnUse">
+          <ellipse cx="55" cy="55" rx="16" ry="12" fill="none" stroke={fill} strokeWidth="3" />
+          <ellipse cx="55" cy="55" rx="34" ry="26" fill="none" stroke={fill} strokeWidth="3" />
+          <ellipse cx="55" cy="55" rx="52" ry="43" fill="none" stroke={fill} strokeWidth="3" />
+        </pattern>
+      );
+      break;
+    case 'textured':
+      def = (
+        <pattern id={`${uid}-pat`} width="16" height="16" patternUnits="userSpaceOnUse">
+          <rect x="1" y="2" width="5" height="1.4" fill={fill} fillOpacity="0.5" />
+          <rect x="9" y="8" width="6" height="1.4" fill={fill} fillOpacity="0.35" />
+          <rect x="4" y="12" width="4" height="1.2" fill={fill} fillOpacity="0.45" />
+        </pattern>
+      );
+      break;
     default:
       return null;
   }

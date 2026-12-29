@@ -5,7 +5,7 @@ export type SleeveLength = 'short' | 'long';
 
 export type GarmentId = 'jersey' | 'shorts' | 'socks' | 'tracksuit';
 export type KitMode = 'match' | 'separate';
-export type KitViewMode = 'complete' | GarmentId;
+export type KitViewMode = 'complete' | GarmentId | 'jacket' | 'trousers';
 
 export type SocksPattern = 'rings' | 'band' | 'hoops' | 'solid';
 export const socksPatterns: { id: SocksPattern; label: string; detail: string }[] = [
@@ -88,21 +88,41 @@ export type PatternId =
   | 'geometric'
   | 'tonal'
   | 'halftone'
-  | 'fade';
+  | 'fade'
+  | 'hexagon'
+  | 'honeycomb'
+  | 'lightning'
+  | 'waves'
+  | 'topographic'
+  | 'block'
+  | 'micro'
+  | 'angular'
+  | 'fade-stripes'
+  | 'textured';
 
 export type PatternDef = { id: PatternId; label: string; group: string };
 
 export const patterns: PatternDef[] = [
   { id: 'solid', label: 'Solid', group: 'Minimal' },
-  { id: 'classic-stripes', label: 'Classic stripes', group: 'Classic' },
+  { id: 'textured', label: 'Subtle texture', group: 'Minimal' },
+  { id: 'classic-stripes', label: 'Vertical stripes', group: 'Classic' },
   { id: 'pinstripes', label: 'Pinstripes', group: 'Classic' },
-  { id: 'hoops', label: 'Hoops', group: 'Classic' },
-  { id: 'diagonal', label: 'Diagonal panels', group: 'Geometric' },
+  { id: 'hoops', label: 'Horizontal stripes', group: 'Classic' },
+  { id: 'fade-stripes', label: 'Fade stripes', group: 'Classic' },
+  { id: 'diagonal', label: 'Diagonal stripes', group: 'Geometric' },
   { id: 'chevron', label: 'Chevron', group: 'Geometric' },
-  { id: 'geometric', label: 'Geometric', group: 'Geometric' },
+  { id: 'geometric', label: 'Geometric panels', group: 'Geometric' },
+  { id: 'hexagon', label: 'Hexagonal', group: 'Geometric' },
+  { id: 'honeycomb', label: 'Honeycomb mesh', group: 'Geometric' },
+  { id: 'micro', label: 'Micro pattern', group: 'Geometric' },
+  { id: 'angular', label: 'Angular slashes', group: 'Geometric' },
+  { id: 'block', label: 'Colour blocking', group: 'Geometric' },
   { id: 'tonal', label: 'Tonal lines', group: 'Tonal' },
   { id: 'halftone', label: 'Halftone dots', group: 'Tonal' },
-  { id: 'fade', label: 'Fade', group: 'Performance' },
+  { id: 'fade', label: 'Gradient fade', group: 'Performance' },
+  { id: 'lightning', label: 'Lightning', group: 'Statement' },
+  { id: 'waves', label: 'Abstract waves', group: 'Statement' },
+  { id: 'topographic', label: 'Topographic lines', group: 'Statement' },
 ];
 
 export type FontId = 'athletic' | 'classic' | 'modern';
@@ -125,27 +145,63 @@ export const logoPlacements: { id: LogoPlacement; label: string }[] = [
   { id: 'upper-back', label: 'Upper back' },
 ];
 
-export type ColorOption = { name: string; hex: string };
+export type ColorFamily = 'Neutrals' | 'Blues' | 'Reds' | 'Greens' | 'Warm' | 'Other';
+export const colorFamilies: ColorFamily[] = ['Neutrals', 'Blues', 'Reds', 'Greens', 'Warm', 'Other'];
+
+export type ColorOption = { name: string; hex: string; family: ColorFamily };
 
 export const colorOptions: ColorOption[] = [
-  { name: 'Black', hex: '#0A0A0A' },
-  { name: 'Charcoal', hex: '#262626' },
-  { name: 'White', hex: '#FFFFFF' },
-  { name: 'Cream', hex: '#F5F0E1' },
-  { name: 'Navy', hex: '#0B1E4B' },
-  { name: 'Royal blue', hex: '#1D4ED8' },
-  { name: 'Sky blue', hex: '#38BDF8' },
-  { name: 'Red', hex: '#D92027' },
-  { name: 'Maroon', hex: '#7F1D1D' },
-  { name: 'Green', hex: '#15803D' },
-  { name: 'Forest green', hex: '#064E3B' },
-  { name: 'Yellow', hex: '#FACC15' },
-  { name: 'Gold', hex: '#E1A928' },
-  { name: 'Orange', hex: '#EA580C' },
-  { name: 'Grey', hex: '#9CA3AF' },
-  { name: 'Purple', hex: '#7E22CE' },
-  { name: 'Pink', hex: '#EC4899' },
-  { name: 'Teal', hex: '#0D9488' },
+  /* Neutrals */
+  { name: 'Black', hex: '#0A0A0A', family: 'Neutrals' },
+  { name: 'White', hex: '#FFFFFF', family: 'Neutrals' },
+  { name: 'Off-white', hex: '#F5F0E1', family: 'Neutrals' },
+  { name: 'Charcoal', hex: '#262626', family: 'Neutrals' },
+  { name: 'Graphite', hex: '#3A3F45', family: 'Neutrals' },
+  { name: 'Silver', hex: '#B8BDC4', family: 'Neutrals' },
+  { name: 'Grey', hex: '#9CA3AF', family: 'Neutrals' },
+  { name: 'Warm grey', hex: '#8A8178', family: 'Neutrals' },
+  /* Blues */
+  { name: 'Navy', hex: '#0B1E4B', family: 'Blues' },
+  { name: 'Midnight blue', hex: '#101D32', family: 'Blues' },
+  { name: 'Royal blue', hex: '#1D4ED8', family: 'Blues' },
+  { name: 'Cobalt', hex: '#0047AB', family: 'Blues' },
+  { name: 'Electric blue', hex: '#1E90FF', family: 'Blues' },
+  { name: 'Sky blue', hex: '#38BDF8', family: 'Blues' },
+  { name: 'Ice blue', hex: '#BFE3F2', family: 'Blues' },
+  { name: 'Teal', hex: '#0D9488', family: 'Blues' },
+  /* Reds */
+  { name: 'Crimson', hex: '#DC143C', family: 'Reds' },
+  { name: 'Scarlet', hex: '#D92027', family: 'Reds' },
+  { name: 'Burgundy', hex: '#6E1423', family: 'Reds' },
+  { name: 'Maroon', hex: '#7F1D1D', family: 'Reds' },
+  { name: 'Wine red', hex: '#722F37', family: 'Reds' },
+  { name: 'Coral', hex: '#FF6F61', family: 'Reds' },
+  /* Greens */
+  { name: 'Forest green', hex: '#064E3B', family: 'Greens' },
+  { name: 'Emerald', hex: '#10B981', family: 'Greens' },
+  { name: 'Racing green', hex: '#004225', family: 'Greens' },
+  { name: 'Mint', hex: '#A7F3D0', family: 'Greens' },
+  { name: 'Olive', hex: '#6B7F2A', family: 'Greens' },
+  { name: 'Green', hex: '#15803D', family: 'Greens' },
+  { name: 'Lime', hex: '#84CC16', family: 'Greens' },
+  { name: 'Neon green', hex: '#39FF14', family: 'Greens' },
+  /* Warm */
+  { name: 'Orange', hex: '#EA580C', family: 'Warm' },
+  { name: 'Burnt orange', hex: '#C2410C', family: 'Warm' },
+  { name: 'Amber', hex: '#F59E0B', family: 'Warm' },
+  { name: 'Yellow', hex: '#FACC15', family: 'Warm' },
+  { name: 'Gold', hex: '#E1A928', family: 'Warm' },
+  { name: 'Mustard', hex: '#C8A415', family: 'Warm' },
+  { name: 'Champagne', hex: '#E8D8B0', family: 'Warm' },
+  /* Other */
+  { name: 'Purple', hex: '#7E22CE', family: 'Other' },
+  { name: 'Deep violet', hex: '#4C1D95', family: 'Other' },
+  { name: 'Lavender', hex: '#C4B5FD', family: 'Other' },
+  { name: 'Magenta', hex: '#D946EF', family: 'Other' },
+  { name: 'Pink', hex: '#EC4899', family: 'Other' },
+  { name: 'Brown', hex: '#6B4226', family: 'Other' },
+  { name: 'Sand', hex: '#D9C7A0', family: 'Other' },
+  { name: 'Beige', hex: '#E3D5B8', family: 'Other' },
 ];
 
 export type ZoneKey = 'body' | 'sleeves' | 'collar' | 'shoulders' | 'sidePanel';
@@ -170,47 +226,48 @@ export type Palette = {
   numberColor: string;
 };
 
+/* Ready-made teamwear colour sets. A palette sets every jersey part at once. */
+function teamwear(
+  name: string,
+  body: string,
+  sleeves: string,
+  collar: string,
+  shoulders: string,
+  sidePanel: string,
+  secondary: string,
+  textColor: string,
+  numberColor: string,
+): Palette {
+  return { name, body, sleeves, collar, shoulders, sidePanel, secondary, textColor, numberColor };
+}
+
 export const palettes: Palette[] = [
-  {
-    name: 'Midnight & Gold',
-    body: '#0B1E4B', sleeves: '#0B1E4B', collar: '#E1A928', shoulders: '#E1A928', sidePanel: '#E1A928',
-    secondary: '#E1A928', textColor: '#FFFFFF', numberColor: '#E1A928',
-  },
-  {
-    name: 'Classic Black & White',
-    body: '#0A0A0A', sleeves: '#0A0A0A', collar: '#FFFFFF', shoulders: '#0A0A0A', sidePanel: '#FFFFFF',
-    secondary: '#FFFFFF', textColor: '#FFFFFF', numberColor: '#FFFFFF',
-  },
-  {
-    name: 'Crimson & Obsidian',
-    body: '#D92027', sleeves: '#0A0A0A', collar: '#0A0A0A', shoulders: '#0A0A0A', sidePanel: '#0A0A0A',
-    secondary: '#0A0A0A', textColor: '#FFFFFF', numberColor: '#FFFFFF',
-  },
-  {
-    name: 'Forest & Gold',
-    body: '#15803D', sleeves: '#064E3B', collar: '#FACC15', shoulders: '#FACC15', sidePanel: '#064E3B',
-    secondary: '#FACC15', textColor: '#FFFFFF', numberColor: '#FACC15',
-  },
-  {
-    name: 'Royal & White',
-    body: '#1D4ED8', sleeves: '#1D4ED8', collar: '#FFFFFF', shoulders: '#FFFFFF', sidePanel: '#FFFFFF',
-    secondary: '#FFFFFF', textColor: '#FFFFFF', numberColor: '#FFFFFF',
-  },
-  {
-    name: 'Ivory & Teal',
-    body: '#F5F0E1', sleeves: '#0D9488', collar: '#0D9488', shoulders: '#0D9488', sidePanel: '#0D9488',
-    secondary: '#0D9488', textColor: '#0D9488', numberColor: '#0D9488',
-  },
-  {
-    name: 'Volt & Slate',
-    body: '#262626', sleeves: '#262626', collar: '#FACC15', shoulders: '#FACC15', sidePanel: '#FACC15',
-    secondary: '#FACC15', textColor: '#FFFFFF', numberColor: '#FACC15',
-  },
-  {
-    name: 'Sunset Orange & Carbon',
-    body: '#EA580C', sleeves: '#0A0A0A', collar: '#0A0A0A', shoulders: '#0A0A0A', sidePanel: '#0A0A0A',
-    secondary: '#FFFFFF', textColor: '#FFFFFF', numberColor: '#FFFFFF',
-  },
+  teamwear('Midnight & Gold', '#0B1E4B', '#0B1E4B', '#E1A928', '#E1A928', '#E1A928', '#E1A928', '#FFFFFF', '#E1A928'),
+  teamwear('Classic Black & White', '#0A0A0A', '#0A0A0A', '#FFFFFF', '#0A0A0A', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Crimson & Obsidian', '#D92027', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#FFFFFF', '#FFFFFF'),
+  teamwear('Forest & Gold', '#15803D', '#064E3B', '#FACC15', '#FACC15', '#064E3B', '#FACC15', '#FFFFFF', '#FACC15'),
+  teamwear('Royal & White', '#1D4ED8', '#1D4ED8', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Ivory & Teal', '#F5F0E1', '#0D9488', '#0D9488', '#0D9488', '#0D9488', '#0D9488', '#0D9488', '#0D9488'),
+  teamwear('Volt & Slate', '#262626', '#262626', '#FACC15', '#FACC15', '#FACC15', '#FACC15', '#FFFFFF', '#FACC15'),
+  teamwear('Sunset Orange & Carbon', '#EA580C', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#FFFFFF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Navy & Sky', '#0B1E4B', '#38BDF8', '#FFFFFF', '#38BDF8', '#38BDF8', '#38BDF8', '#FFFFFF', '#FFFFFF'),
+  teamwear('Cobalt & Ice', '#0047AB', '#0047AB', '#BFE3F2', '#BFE3F2', '#BFE3F2', '#BFE3F2', '#FFFFFF', '#BFE3F2'),
+  teamwear('Emerald & Charcoal', '#10B981', '#262626', '#262626', '#262626', '#262626', '#262626', '#FFFFFF', '#FFFFFF'),
+  teamwear('Racing Green & Cream', '#004225', '#004225', '#F5F0E1', '#F5F0E1', '#F5F0E1', '#F5F0E1', '#FFFFFF', '#F5F0E1'),
+  teamwear('Burgundy & Champagne', '#6E1423', '#6E1423', '#E8D8B0', '#E8D8B0', '#E8D8B0', '#E8D8B0', '#FFFFFF', '#E8D8B0'),
+  teamwear('Scarlet & Graphite', '#C8102E', '#3A3F45', '#FFFFFF', '#3A3F45', '#3A3F45', '#FFFFFF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Electric Blue & Black', '#1E90FF', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#FFFFFF', '#FFFFFF'),
+  teamwear('Maroon & Gold', '#7F1D1D', '#7F1D1D', '#E1A928', '#E1A928', '#7F1D1D', '#E1A928', '#FFFFFF', '#E1A928'),
+  teamwear('Purple & Silver', '#4C1D95', '#4C1D95', '#B8BDC4', '#B8BDC4', '#B8BDC4', '#B8BDC4', '#FFFFFF', '#FFFFFF'),
+  teamwear('Olive & Sand', '#6B7F2A', '#3A3F45', '#D9C7A0', '#D9C7A0', '#3A3F45', '#D9C7A0', '#FFFFFF', '#D9C7A0'),
+  teamwear('Teal & Concrete', '#0D9488', '#0D9488', '#9CA3AF', '#9CA3AF', '#101D32', '#9CA3AF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Amber & Brown', '#F59E0B', '#6B4226', '#6B4226', '#6B4226', '#6B4226', '#6B4226', '#0A0A0A', '#6B4226'),
+  teamwear('Magenta & Midnight', '#D946EF', '#101D32', '#101D32', '#101D32', '#101D32', '#FFFFFF', '#FFFFFF', '#FFFFFF'),
+  teamwear('Neon Green & Black', '#39FF14', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A', '#0A0A0A'),
+  teamwear('Ice Blue & Midnight', '#BFE3F2', '#101D32', '#101D32', '#101D32', '#101D32', '#101D32', '#101D32', '#101D32'),
+  teamwear('Mint & Navy', '#A7F3D0', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B'),
+  teamwear('Coral & Navy', '#FF6F61', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#0B1E4B', '#FFFFFF', '#FFFFFF'),
+  teamwear('Lavender & Deep Violet', '#C4B5FD', '#4C1D95', '#4C1D95', '#4C1D95', '#4C1D95', '#4C1D95', '#4C1D95', '#4C1D95'),
 ];
 
 export const studioSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
@@ -226,6 +283,7 @@ export type KitConfig = {
   secondary: string;
   pattern: PatternId;
   patternIntensity: number;
+  patternScale: number;
   logo: string | null;
   logoPlacement: LogoPlacement;
   logoScale: number;
@@ -273,6 +331,7 @@ export const defaultConfig: KitConfig = {
   secondary: '#E1A928',
   pattern: 'geometric',
   patternIntensity: 0.55,
+  patternScale: 1,
   logo: null,
   logoPlacement: 'left-chest',
   logoScale: 1,
@@ -334,6 +393,8 @@ export type CustomDesign = {
   secondary?: string;
   sidePanel?: string;
   pattern?: string;
+  patternIntensity?: number;
+  patternScale?: number;
   kitStyle?: string;
   font?: string;
   logoPlacement?: string;

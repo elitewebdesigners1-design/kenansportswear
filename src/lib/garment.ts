@@ -380,76 +380,289 @@ export function buildSleevePatch(side: number, long: boolean) {
 
 const SIZE = 1024;
 
+/* Turn a hex colour into an rgba() string so the pattern can fade. */
+function withAlpha(color: string, alpha: number): string {
+  const value = color.trim();
+  const short = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(value);
+  const full = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(value);
+  if (short) {
+    const [r, g, b] = [short[1], short[2], short[3]].map((part) => parseInt(part + part, 16));
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  if (full) {
+    const [r, g, b] = [full[1], full[2], full[3]].map((part) => parseInt(part, 16));
+    return `rgba(${r},${g},${b},${alpha})`;
+  }
+  return value;
+}
+
+function hexPath(context: CanvasRenderingContext2D, cx: number, cy: number, radius: number) {
+  context.beginPath();
+  for (let i = 0; i < 6; i += 1) {
+    const angle = (Math.PI / 3) * i + Math.PI / 6;
+    const px = cx + radius * Math.cos(angle);
+    const py = cy + radius * Math.sin(angle);
+    if (i === 0) context.moveTo(px, py);
+    else context.lineTo(px, py);
+  }
+  context.closePath();
+}
+
+/* Draw one kit pattern into the 1024 px cloth texture.
+   scale 1 = the default repeat. Larger scale = larger pattern elements. */
 function paintPattern(
   context: CanvasRenderingContext2D,
   pattern: PatternId,
   color: string,
   intensity: number,
+  scale = 1,
 ) {
   if (pattern === 'solid') return;
+  const k = Math.max(0.5, Math.min(2, Number.isFinite(scale) ? scale : 1));
+  const alpha = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0.55));
   context.save();
-  context.globalAlpha = Math.max(0, Math.min(1, intensity));
+  context.globalAlpha = alpha;
   context.fillStyle = color;
   context.strokeStyle = color;
 
   if (pattern === 'fade') {
     const gradient = context.createLinearGradient(0, 0, 0, SIZE);
-    gradient.addColorStop(0, 'rgba(0,0,0,0)');
-    gradient.addColorStop(0.55, color);
-    gradient.addColorStop(1, color);
+    gradient.addColorStop(0, withAlpha(color, 0));
+    gradient.addColorStop(0.55, withAlpha(color, alpha * 0.45));
+    gradient.addColorStop(1, withAlpha(color, alpha));
     context.globalAlpha = 1;
     context.fillStyle = gradient;
-    context.globalAlpha = Math.max(0, Math.min(1, intensity));
     context.fillRect(0, 0, SIZE, SIZE);
   } else if (pattern === 'classic-stripes') {
-    for (let x = -SIZE; x < SIZE * 2; x += 102) context.fillRect(x, 0, 50, SIZE);
+    const period = 102 * k;
+    for (let x = -SIZE; x < SIZE * 2; x += period) context.fillRect(x, 0, period * 0.49, SIZE);
   } else if (pattern === 'pinstripes') {
-    for (let x = -SIZE; x < SIZE * 2; x += 38) context.fillRect(x, 0, 6, SIZE);
+    const period = 38 * k;
+    for (let x = -SIZE; x < SIZE * 2; x += period) context.fillRect(x, 0, Math.max(2, 6 * k), SIZE);
   } else if (pattern === 'hoops') {
-    for (let y = -SIZE; y < SIZE * 2; y += 138) context.fillRect(0, y, SIZE, 66);
+    const period = 138 * k;
+    for (let y = -SIZE; y < SIZE * 2; y += period) context.fillRect(0, y, SIZE, period * 0.48);
+  } else if (pattern === 'fade-stripes') {
+    const period = 96 * k;
+    const gradient = context.createLinearGradient(0, 0, 0, SIZE);
+    gradient.addColorStop(0, withAlpha(color, 0));
+    gradient.addColorStop(0.5, withAlpha(color, alpha * 0.3));
+    gradient.addColorStop(1, withAlpha(color, alpha));
+    context.fillStyle = gradient;
+    context.globalAlpha = 1;
+    for (let x = -SIZE; x < SIZE * 2; x += period) context.fillRect(x, 0, period * 0.46, SIZE);
   } else if (pattern === 'diagonal') {
     context.translate(SIZE / 2, SIZE / 2);
     context.rotate((-32 * Math.PI) / 180);
-    for (let x = -SIZE * 1.6; x < SIZE * 1.6; x += 132) context.fillRect(x, -SIZE, 62, SIZE * 2);
+    const period = 132 * k;
+    for (let x = -SIZE * 1.6; x < SIZE * 1.6; x += period) context.fillRect(x, -SIZE, period * 0.47, SIZE * 2);
   } else if (pattern === 'chevron') {
-    context.lineWidth = 28;
+    const step = 132 * k;
+    const amp = 66 * k;
+    context.lineWidth = 28 * k;
     context.lineJoin = 'miter';
-    for (let y = -160; y < SIZE + 160; y += 132) {
+    for (let y = -160 * k; y < SIZE + 160 * k; y += step) {
       context.beginPath();
-      for (let x = -80; x <= SIZE + 80; x += 25) {
-        const wave = Math.abs((((x + 150) % 150) / 150) * 2 - 1);
-        const py = y + wave * 66;
+      for (let x = -80; x <= SIZE + 80; x += 25 * k) {
+        const wave = Math.abs((((x + 150 * k) % (150 * k)) / (150 * k)) * 2 - 1);
+        const py = y + wave * amp;
         if (x === -80) context.moveTo(x, py);
         else context.lineTo(x, py);
       }
       context.stroke();
     }
   } else if (pattern === 'geometric') {
-    for (let x = 0; x < SIZE; x += 84) {
-      for (let y = 0; y < SIZE; y += 84) {
+    const cell = 84 * k;
+    for (let x = 0; x < SIZE; x += cell) {
+      for (let y = 0; y < SIZE; y += cell) {
         context.beginPath();
-        context.moveTo(x, y + 84);
-        context.lineTo(x + 42, y);
-        context.lineTo(x + 84, y + 84);
+        context.moveTo(x, y + cell);
+        context.lineTo(x + cell / 2, y);
+        context.lineTo(x + cell, y + cell);
+        context.closePath();
+        context.fill();
+      }
+    }
+  } else if (pattern === 'hexagon') {
+    const radius = 64 * k;
+    const stepX = radius * 1.5;
+    const stepY = radius * Math.sqrt(3);
+    context.lineWidth = Math.max(2, 7 * k);
+    for (let col = -1; col * stepX < SIZE + radius; col += 1) {
+      for (let row = -1; row * stepY < SIZE + radius; row += 1) {
+        const cx = col * stepX;
+        const cy = row * stepY + (Math.abs(col) % 2 === 1 ? stepY / 2 : 0);
+        hexPath(context, cx, cy, radius);
+        if ((col + row) % 2 === 0) context.fill();
+        else context.stroke();
+      }
+    }
+  } else if (pattern === 'honeycomb') {
+    const radius = 18 * k;
+    const stepX = radius * 1.5;
+    const stepY = radius * Math.sqrt(3);
+    context.globalAlpha = alpha * 0.85;
+    for (let col = -1; col * stepX < SIZE + radius; col += 1) {
+      for (let row = -1; row * stepY < SIZE + radius; row += 1) {
+        const cx = col * stepX;
+        const cy = row * stepY + (Math.abs(col) % 2 === 1 ? stepY / 2 : 0);
+        hexPath(context, cx, cy, radius * 0.74);
+        context.fill();
+      }
+    }
+  } else if (pattern === 'lightning') {
+    const cellW = 150 * k;
+    const cellH = 260 * k;
+    const bolt: [number, number][] = [
+      [0.56, 0],
+      [0.14, 0.56],
+      [0.44, 0.56],
+      [0.28, 1],
+      [0.88, 0.42],
+      [0.58, 0.42],
+      [0.78, 0],
+    ];
+    for (let row = -1; row * cellH < SIZE + cellH; row += 1) {
+      for (let col = -1; col * cellW < SIZE + cellW; col += 1) {
+        const ox = col * cellW + (Math.abs(row) % 2 === 1 ? cellW / 2 : 0);
+        const oy = row * cellH;
+        context.beginPath();
+        bolt.forEach(([bx, by], index) => {
+          if (index === 0) context.moveTo(ox + bx * cellW, oy + by * cellH);
+          else context.lineTo(ox + bx * cellW, oy + by * cellH);
+        });
+        context.closePath();
+        context.fill();
+      }
+    }
+  } else if (pattern === 'waves') {
+    const period = 104 * k;
+    const amp = 24 * k;
+    context.lineWidth = 22 * k;
+    context.lineCap = 'round';
+    for (let y = -period; y < SIZE + period; y += period) {
+      context.beginPath();
+      for (let x = -20; x <= SIZE + 20; x += 16) {
+        const py = y + Math.sin((x / (120 * k)) * Math.PI * 2) * amp;
+        if (x === -20) context.moveTo(x, py);
+        else context.lineTo(x, py);
+      }
+      context.stroke();
+    }
+  } else if (pattern === 'topographic') {
+    context.lineWidth = Math.max(2, 6 * k);
+    const centers: [number, number][] = [
+      [0, 0],
+      [SIZE, 0],
+      [0, SIZE],
+      [SIZE, SIZE],
+      [SIZE / 2, SIZE / 2],
+    ];
+    for (const [cx, cy] of centers) {
+      for (let radius = 46 * k; radius < 560 * k; radius += 40 * k) {
+        context.beginPath();
+        for (let i = 0; i <= 96; i += 1) {
+          const angle = (i / 96) * TAU;
+          const wobble = 1 + 0.12 * Math.sin(3 * angle + radius * 0.01) + 0.07 * Math.sin(5 * angle + 1.3);
+          const rx = cx + radius * wobble * Math.cos(angle);
+          const ry = cy + radius * wobble * Math.sin(angle);
+          if (i === 0) context.moveTo(rx, ry);
+          else context.lineTo(rx, ry);
+        }
+        context.closePath();
+        context.stroke();
+      }
+    }
+  } else if (pattern === 'block') {
+    context.fillRect(0, 0, SIZE * 0.34, SIZE);
+    context.beginPath();
+    context.moveTo(SIZE * 0.56, 0);
+    context.lineTo(SIZE, 0);
+    context.lineTo(SIZE, SIZE * 0.38);
+    context.closePath();
+    context.fill();
+    context.beginPath();
+    context.moveTo(SIZE, SIZE * 0.68);
+    context.lineTo(SIZE * 0.66, SIZE);
+    context.lineTo(SIZE, SIZE);
+    context.closePath();
+    context.fill();
+    const slash = 52 * k;
+    context.save();
+    context.translate(SIZE * 0.42, SIZE * 0.5);
+    context.rotate((-38 * Math.PI) / 180);
+    context.fillRect(-SIZE, -slash / 2, SIZE * 2, slash);
+    context.restore();
+  } else if (pattern === 'micro') {
+    const period = 26 * k;
+    for (let row = 0; row * period < SIZE; row += 1) {
+      for (let col = 0; col * period < SIZE; col += 1) {
+        const x = col * period + (row % 2 === 0 ? 0 : period / 2);
+        const y = row * period;
+        context.beginPath();
+        context.moveTo(x, y - 4 * k);
+        context.lineTo(x + 4 * k, y);
+        context.lineTo(x, y + 4 * k);
+        context.lineTo(x - 4 * k, y);
+        context.closePath();
+        context.fill();
+      }
+    }
+  } else if (pattern === 'angular') {
+    const period = 104 * k;
+    const height = 220 * k;
+    for (let col = -1; col * period < SIZE + period; col += 1) {
+      const x = col * period;
+      const lean = col % 2 === 0 ? 1 : -1;
+      for (let y = -height; y < SIZE + height; y += height * 1.6) {
+        context.beginPath();
+        context.moveTo(x, y);
+        context.lineTo(x + period * 0.52, y);
+        context.lineTo(x + period * 0.52 - lean * 42 * k, y + height);
+        context.lineTo(x - lean * 42 * k, y + height);
         context.closePath();
         context.fill();
       }
     }
   } else if (pattern === 'tonal') {
-    context.lineWidth = 3;
-    for (let x = -SIZE; x < SIZE * 2; x += 16) {
+    const period = 16 * k;
+    context.lineWidth = Math.max(1.5, 3 * k);
+    for (let x = -SIZE; x < SIZE * 2; x += period) {
       context.beginPath();
       context.moveTo(x, 0);
       context.lineTo(x + SIZE, SIZE);
       context.stroke();
     }
   } else if (pattern === 'halftone') {
-    for (let x = 12; x < SIZE; x += 24) {
-      for (let y = 12; y < SIZE; y += 24) {
+    const period = 24 * k;
+    for (let x = period / 2; x < SIZE + period; x += period) {
+      for (let y = period / 2; y < SIZE + period; y += period) {
         context.beginPath();
-        context.arc(x, y, 4.2, 0, TAU);
+        context.arc(x, y, 4.2 * k, 0, TAU);
         context.fill();
       }
+    }
+  } else if (pattern === 'textured') {
+    /* Fine slub lines and speckles like a real knitted textile. */
+    let seed = 20261;
+    const random = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    context.globalAlpha = alpha * 0.5;
+    for (let i = 0; i < 2600; i += 1) {
+      const x = random() * SIZE;
+      const y = random() * SIZE;
+      const length = 3 + random() * 9;
+      context.fillRect(x, y, length, Math.max(1, 1.4 * k));
+    }
+    context.globalAlpha = alpha * 0.35;
+    context.lineWidth = Math.max(1, 1.6 * k);
+    for (let y = 0; y < SIZE; y += 22 * k) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(SIZE, y + 6 * k);
+      context.stroke();
     }
   }
   context.restore();
@@ -793,7 +1006,7 @@ export function createBodyTexture(config: KitConfig, hem = true): THREE.CanvasTe
 
   context.fillStyle = config.body;
   context.fillRect(0, 0, SIZE, SIZE);
-  paintPattern(context, config.pattern, config.secondary, config.patternIntensity);
+  paintPattern(context, config.pattern, config.secondary, config.patternIntensity, config.patternScale ?? 1);
 
   /* Soft tonal shading so the flat textile does not read as plastic. */
   const shade = context.createLinearGradient(0, 0, SIZE, 0);

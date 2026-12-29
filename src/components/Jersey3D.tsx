@@ -124,6 +124,20 @@ const CAMERA: Record<KitViewMode, { front: THREE.Vector3; side: THREE.Vector3; b
     targetY: -0.92,
     maxDistance: 16,
   },
+  jacket: {
+    front: new THREE.Vector3(1.3, 0.5, 4.45),
+    side: new THREE.Vector3(4.35, 0.5, 1.35),
+    back: new THREE.Vector3(-1.3, 0.5, -4.45),
+    targetY: -0.02,
+    maxDistance: 8,
+  },
+  trousers: {
+    front: new THREE.Vector3(1.6, -2.05, 4.75),
+    side: new THREE.Vector3(4.85, -2.05, 1.5),
+    back: new THREE.Vector3(-1.6, -2.05, -4.75),
+    targetY: -2.1,
+    maxDistance: 9,
+  },
 };
 
 /* Material presets from the shared textile system: matte cloth, never plastic. */
@@ -398,7 +412,7 @@ function Jersey({
   const bodyTexture = useMemo(
     () => createBodyTexture(config),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.body, config.secondary, config.pattern, config.patternIntensity],
+    [config.body, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const weaveTexture = useBumpTexture(assets?.weave, 26, 34, () => createWeaveTexture());
 
@@ -753,7 +767,7 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
     texture.repeat.set(1, 0.42);
     return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.shortsBody, config.secondary, config.pattern, config.patternIntensity]);
+  }, [config.shortsBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale]);
   const weaveTexture = useBumpTexture(assets?.weave, 30, 26, () => createWeaveTexture(30, 26));
   const ribTexture = useBumpTexture(assets?.rib, 46, 2, () => createRibTexture(46, 2));
   const numberTexture = useMemo(
@@ -1050,7 +1064,15 @@ function Socks({ config, assets }: { config: KitConfig; assets: AssetSet }) {
 }
 
 /* Two-piece football tracksuit: zip jacket over full-length tapered trousers. */
-function Tracksuit({ config, assets }: { config: KitConfig; assets: AssetSet }) {
+function Tracksuit({
+  config,
+  assets,
+  piece = 'full',
+}: {
+  config: KitConfig;
+  assets: AssetSet;
+  piece?: 'full' | 'jacket' | 'trousers';
+}) {
   const font = getFont(config.font);
   const geo = assets?.geometries;
 
@@ -1159,14 +1181,14 @@ function Tracksuit({ config, assets }: { config: KitConfig; assets: AssetSet }) 
   const jacketTexture = useMemo(
     () => createBodyTexture({ ...config, body: config.tracksuitBody }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.tracksuitBody, config.secondary, config.pattern, config.patternIntensity],
+    [config.tracksuitBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const pantsTexture = useMemo(() => {
     const texture = createBodyTexture({ ...config, body: config.pantsBody }, false);
     texture.repeat.set(1, 0.9);
     return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.pantsBody, config.secondary, config.pattern, config.patternIntensity]);
+  }, [config.pantsBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale]);
   useEffect(() => () => jacketTexture.dispose(), [jacketTexture]);
   useEffect(() => () => pantsTexture.dispose(), [pantsTexture]);
 
@@ -1257,6 +1279,8 @@ function Tracksuit({ config, assets }: { config: KitConfig; assets: AssetSet }) 
 
   return (
     <group>
+      {piece !== 'trousers' && (
+      <>
       {/* Jacket body with the kit pattern */}
       <mesh geometry={torsoGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
@@ -1370,7 +1394,20 @@ function Tracksuit({ config, assets }: { config: KitConfig; assets: AssetSet }) 
         <circleGeometry args={[0.2, 36]} />
         <meshStandardMaterial color="#14171b" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
-
+      {/* Jacket prints: team name, name, number and chest or back logo */}
+      <Print texture={teamTexture} geometry={teamGeometry} />
+      <Print texture={nameTexture} geometry={nameGeometry} />
+      <Print texture={numberTexture} geometry={numberGeometry} />
+      {config.logo && config.logoPlacement === 'upper-back' && (
+        <Print texture={logoTexture} geometry={backLogoGeometry} />
+      )}
+      {config.logo && config.logoPlacement !== 'upper-back' && (
+        <Print texture={logoTexture} geometry={frontLogoGeometry} />
+      )}
+      </>
+      )}
+      {piece !== 'jacket' && (
+      <>
       {/* Trousers: hip and full-length tapering legs */}
       <mesh geometry={hipGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
@@ -1456,19 +1493,12 @@ function Tracksuit({ config, assets }: { config: KitConfig; assets: AssetSet }) 
         </mesh>
       ))}
 
-      {/* Prints: team name, name, number, logo and pants number */}
-      <Print texture={teamTexture} geometry={teamGeometry} />
-      <Print texture={nameTexture} geometry={nameGeometry} />
-      <Print texture={numberTexture} geometry={numberGeometry} />
-      {config.logo && config.logoPlacement === 'upper-back' && (
-        <Print texture={logoTexture} geometry={backLogoGeometry} />
-      )}
-      {config.logo && config.logoPlacement !== 'upper-back' && (
-        <Print texture={logoTexture} geometry={frontLogoGeometry} />
-      )}
+      {/* Trouser prints: thigh logo and leg number */}
       {config.logo && <Print texture={logoTexture} geometry={thighLogoPatch} opacity={0.96} />}
       {config.shortsNumber && (
         <Print texture={numberTexture} geometry={numberPatch} opacity={0.96} />
+      )}
+      </>
       )}
     </group>
   );
@@ -1479,7 +1509,8 @@ function Scene(props: Props & { assets: AssetSet }) {
   const showJersey = focus === 'jersey' || focus === 'complete';
   const showShorts = focus === 'shorts' || focus === 'complete';
   const showSocks = focus === 'socks' || focus === 'complete';
-  const showTracksuit = focus === 'tracksuit';
+  const showTracksuit = focus === 'tracksuit' || focus === 'jacket' || focus === 'trousers';
+  const tracksuitPiece = focus === 'jacket' ? 'jacket' : focus === 'trousers' ? 'trousers' : 'full';
   return (
     <>
       <StudioEnvironment />
@@ -1504,12 +1535,24 @@ function Scene(props: Props & { assets: AssetSet }) {
       {showJersey && <Jersey config={props.config} assets={props.assets} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
       {showShorts && <Shorts config={props.config} assets={props.assets} />}
       {showSocks && <Socks config={props.config} assets={props.assets} />}
-      {showTracksuit && <Tracksuit config={props.config} assets={props.assets} />}
+      {showTracksuit && <Tracksuit config={props.config} assets={props.assets} piece={tracksuitPiece} />}
 
       <ContactShadows
-        position={[0, focus === 'jersey' ? -1.06 : focus === 'shorts' ? -2.17 : focus === 'tracksuit' ? -3.17 : -3.16, 0]}
+        position={[
+          0,
+          focus === 'jersey'
+            ? -1.06
+            : focus === 'shorts'
+              ? -2.17
+              : focus === 'tracksuit' || focus === 'trousers'
+                ? -3.17
+                : focus === 'jacket'
+                  ? -1.08
+                  : -3.16,
+          0,
+        ]}
         opacity={0.5}
-        scale={focus === 'complete' || focus === 'tracksuit' ? 9 : focus === 'socks' ? 5.5 : 5}
+        scale={focus === 'complete' || focus === 'tracksuit' ? 9 : focus === 'socks' ? 5.5 : focus === 'jacket' || focus === 'trousers' ? 6 : 5}
         blur={2.6}
         far={3.6}
         resolution={512}

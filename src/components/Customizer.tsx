@@ -32,6 +32,7 @@ const Jersey3D = lazy(() =>
 );
 import { getSupabaseClient } from '@/lib/supabase';
 import {
+  colorFamilies,
   colorName,
   colorOptions,
   coordinatedKit,
@@ -148,22 +149,34 @@ function ColorControl({
           {colorName(value)}
         </span>
       </legend>
-      <div className="swatch-row" role="group" aria-label={`${label} color`}>
-        {colorOptions.map((option) => {
-          const selected = value.toUpperCase() === option.hex.toUpperCase();
-          return (
-            <button
-              key={option.hex}
-              type="button"
-              title={option.name}
-              aria-label={`${label}: ${option.name}`}
-              aria-pressed={selected}
-              className={`swatch ${selected ? 'selected' : ''} ${option.hex === '#FFFFFF' || option.hex === '#F5F0E1' ? 'swatch-light' : ''}`}
-              style={{ background: option.hex }}
-              onClick={() => onChange(option.hex)}
-            />
-          );
-        })}
+      <div className="swatch-families">
+        {colorFamilies.map((family) => (
+          <div className="swatch-family" key={family}>
+            <span className="swatch-family-label">{family}</span>
+            <div className="swatch-row" role="group" aria-label={`${label} ${family} colors`}>
+              {colorOptions
+                .filter((option) => option.family === family)
+                .map((option) => {
+                  const selected = value.toUpperCase() === option.hex.toUpperCase();
+                  const light = option.hex === '#FFFFFF' || option.hex === '#F5F0E1' || option.hex === '#BFE3F2' || option.hex === '#A7F3D0' || option.hex === '#E8D8B0' || option.hex === '#E3D5B8' || option.hex === '#D9C7A0' || option.hex === '#C4B5FD' || option.hex === '#B8BDC4';
+                  return (
+                    <button
+                      key={option.hex}
+                      type="button"
+                      title={option.name}
+                      aria-label={`${label}: ${option.name}`}
+                      aria-pressed={selected}
+                      className={`swatch ${selected ? 'selected' : ''} ${light ? 'swatch-light' : ''}`}
+                      style={{ background: option.hex }}
+                      onClick={() => onChange(option.hex)}
+                    />
+                  );
+                })}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="swatch-row swatch-row-custom">
         <label className="swatch-custom" title="Pick a custom color">
           <input
             type="color"
@@ -236,6 +249,7 @@ export function KitStudio({
   const [activeShorts, setActiveShorts] = useState<ShortsKey>('shortsBody');
   const [activeSocks, setActiveSocks] = useState<SocksKey>('socksBody');
   const [activeTracksuit, setActiveTracksuit] = useState<TracksuitKey>('tracksuitBody');
+  const [tracksuitView, setTracksuitView] = useState<'full' | 'jacket' | 'trousers'>('full');
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
@@ -263,7 +277,11 @@ export function KitStudio({
   const activeSocksLabel = socksZones.find((zone) => zone.key === activeSocks)?.label ?? 'Sock body';
   const activeTracksuitLabel =
     [...jacketZones, ...pantsZones].find((zone) => zone.key === activeTracksuit)?.label ?? 'Jacket body';
-  const viewMode: KitViewMode = completeKit ? 'complete' : editGarment;
+  const viewMode: KitViewMode = completeKit
+    ? 'complete'
+    : editGarment === 'tracksuit' && tracksuitView !== 'full'
+      ? tracksuitView
+      : editGarment;
   const canUndo = historyTick >= 0 && undoStack.current.length > 0;
   const canRedo = historyTick >= 0 && redoStack.current.length > 0;
 
@@ -280,8 +298,16 @@ export function KitStudio({
   const showGarment = (id: GarmentId) => {
     setEditGarment(id);
     setCompleteKit(false);
+    setTracksuitView('full');
   };
   const showCompleteKit = () => setCompleteKit(true);
+  const showTracksuitPiece = (piece: 'full' | 'jacket' | 'trousers') => {
+    setEditGarment('tracksuit');
+    setCompleteKit(false);
+    setTracksuitView(piece);
+    setActiveTracksuit(piece === 'trousers' ? 'pantsBody' : 'tracksuitBody');
+    if (stepIndex !== COLOR_STEP) setStepIndex(COLOR_STEP);
+  };
 
   const setKitMode = (mode: KitMode) => {
     if (mode === config.kitMode) return;
@@ -565,6 +591,8 @@ export function KitStudio({
       secondary: config.secondary,
       sidePanel: config.sidePanel,
       pattern: pattern.label,
+      patternIntensity: config.patternIntensity,
+      patternScale: config.patternScale ?? 1,
       kitStyle: kitStyle.label,
       font: font.label,
       logoPlacement: getPlacementLabel(config.logoPlacement),
@@ -635,7 +663,7 @@ export function KitStudio({
         `${colorName(config.pantsBody)} · stripe ${colorName(config.pantsStripe)} · waist ${colorName(config.pantsWaist)} · pockets ${colorName(config.pantsPocket)} · cuffs ${colorName(config.pantsCuff)}`,
       ],
       ['Tracksuit matching', config.tracksuitMatch ? 'Trousers follow the jacket' : 'Jacket and trousers independent'],
-      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Jersey, shorts, tracksuit jacket and trousers share it.`],
+      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}% strength, ${Math.round((config.patternScale ?? 1) * 100)}% scale). Jersey, shorts, tracksuit jacket and trousers share it.`],
       ['Logo', config.logo ? `Uploaded, ${getPlacementLabel(config.logoPlacement)}` : 'None'],
       ['Player name', config.playerName.trim() || 'None'],
       ['Number', config.playerNumber.trim() || 'None'],
@@ -717,6 +745,26 @@ export function KitStudio({
                 {item.label}
               </button>
             ))}
+            {editGarment === 'tracksuit' && (
+              <>
+                <button
+                  type="button"
+                  className={viewMode === 'jacket' ? 'active' : ''}
+                  aria-pressed={viewMode === 'jacket'}
+                  onClick={() => showTracksuitPiece('jacket')}
+                >
+                  Jacket
+                </button>
+                <button
+                  type="button"
+                  className={viewMode === 'trousers' ? 'active' : ''}
+                  aria-pressed={viewMode === 'trousers'}
+                  onClick={() => showTracksuitPiece('trousers')}
+                >
+                  Trousers
+                </button>
+              </>
+            )}
           </div>
 
           {/* Parts for the garment being edited */}
@@ -1311,6 +1359,19 @@ export function KitStudio({
                     step="0.05"
                     value={config.patternIntensity}
                     onChange={(event) => update({ patternIntensity: Number(event.target.value) })}
+                  />
+                </label>
+                <label className="range-control">
+                  <span>
+                    Pattern scale <b>{Math.round((config.patternScale ?? 1) * 100)}%</b>
+                  </span>
+                  <input
+                    type="range"
+                    min="0.5"
+                    max="2"
+                    step="0.05"
+                    value={config.patternScale ?? 1}
+                    onChange={(event) => update({ patternScale: Number(event.target.value) })}
                   />
                 </label>
               </>
