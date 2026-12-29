@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { KitStudio } from '@/components/Customizer';
 import { CollectionReel } from '@/components/CollectionReel';
+import { Editorial } from '@/components/Editorial';
 import { Gallery, GalleryDetail } from '@/components/Gallery';
 import { colorName, sizeSummary, type CustomDesign } from '@/lib/studio';
 import {
@@ -445,6 +446,9 @@ function Home({
           ))}
         </div>
       </section>
+
+      {/* 3B. EDITORIAL STORY — Built for the game / Every detail matters / Your team. Your identity. */}
+      <Editorial navigate={(page) => navigate(page)} />
 
       {/* 4. SHOP COLLECTION — cinematic horizontal reel */}
       <section className="shop-page">

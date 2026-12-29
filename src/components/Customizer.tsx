@@ -43,8 +43,10 @@ import {
   getKitStyle,
   getPattern,
   getPlacementLabel,
+  jacketZones,
   kitStyles,
   logoPlacements,
+  pantsZones,
   palettes,
   patterns,
   sanitizeSvg,
@@ -71,6 +73,7 @@ import {
   type SocksKey,
   type SocksPattern,
   type StudioProduct,
+  type TracksuitKey,
   type ZoneKey,
 } from '@/lib/studio';
 
@@ -232,6 +235,7 @@ export function KitStudio({
   const [completeKit, setCompleteKit] = useState(true);
   const [activeShorts, setActiveShorts] = useState<ShortsKey>('shortsBody');
   const [activeSocks, setActiveSocks] = useState<SocksKey>('socksBody');
+  const [activeTracksuit, setActiveTracksuit] = useState<TracksuitKey>('tracksuitBody');
   const [recentColors, setRecentColors] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [fullscreen, setFullscreen] = useState(false);
@@ -246,7 +250,8 @@ export function KitStudio({
   const [historyTick, setHistoryTick] = useState(0);
 
   const step = steps[stepIndex].id;
-  const view: 'front' | 'side' | 'back' = rotation >= 135 ? 'back' : rotation >= 45 ? 'side' : 'front';
+  const view: 'front' | 'quarter' | 'side' | 'back' =
+    rotation >= 180 ? 'back' : rotation >= 90 ? 'side' : rotation >= 45 ? 'quarter' : 'front';
   const product = products.find((item) => item.id === config.productId) ?? products[0];
   const kitStyle = getKitStyle(config.kitStyleId);
   const pattern = getPattern(config.pattern);
@@ -256,6 +261,8 @@ export function KitStudio({
   const activePartLabel = zones.find((zone) => zone.key === activeZone)?.label ?? 'Main body';
   const activeShortsLabel = shortsZones.find((zone) => zone.key === activeShorts)?.label ?? 'Shorts body';
   const activeSocksLabel = socksZones.find((zone) => zone.key === activeSocks)?.label ?? 'Sock body';
+  const activeTracksuitLabel =
+    [...jacketZones, ...pantsZones].find((zone) => zone.key === activeTracksuit)?.label ?? 'Jacket body';
   const viewMode: KitViewMode = completeKit ? 'complete' : editGarment;
   const canUndo = historyTick >= 0 && undoStack.current.length > 0;
   const canRedo = historyTick >= 0 && redoStack.current.length > 0;
@@ -313,7 +320,7 @@ export function KitStudio({
       ...list.filter((item) => item.toUpperCase() !== value.toUpperCase()),
     ].slice(0, 8));
 
-  const turnTo = (target: 0 | 90 | 180) => setRotation(target);
+  const turnTo = (target: 0 | 45 | 90 | 180) => setRotation(target);
 
   const toggleFullscreen = () => {
     if (document.fullscreenElement) {
@@ -400,6 +407,16 @@ export function KitStudio({
     socksZones.forEach((zone) => {
       if (`${zone.label} socks`.toLowerCase().includes(q)) {
         searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Socks · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('socks'); setCompleteKit(false); setActiveSocks(zone.key); setStepIndex(COLOR_STEP); } });
+      }
+    });
+    jacketZones.forEach((zone) => {
+      if (`${zone.label} tracksuit jacket`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Tracksuit jacket · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('tracksuit'); setCompleteKit(false); setActiveTracksuit(zone.key); setStepIndex(COLOR_STEP); } });
+      }
+    });
+    pantsZones.forEach((zone) => {
+      if (`${zone.label} tracksuit trousers`.toLowerCase().includes(q)) {
+        searchHits.push({ id: `zone-${zone.key}`, kind: 'Part', label: zone.label, hint: `Tracksuit trousers · edit ${zone.label.toLowerCase()} colour`, apply: () => { setEditGarment('tracksuit'); setCompleteKit(false); setActiveTracksuit(zone.key); setStepIndex(COLOR_STEP); } });
       }
     });
   }
@@ -533,7 +550,7 @@ export function KitStudio({
       setStepIndex(4);
       return;
     }
-    const paletteLabel = `Custom ${kitStyle.label} + shorts + socks / ${pattern.label}`;
+    const paletteLabel = `Custom ${kitStyle.label} + shorts, socks and tracksuit / ${pattern.label}`;
     const custom: CustomDesign = {
       palette: paletteLabel,
       body: config.body,
@@ -555,9 +572,23 @@ export function KitStudio({
       designName: config.designName.trim() || 'Custom kit',
       teamName: config.teamName.trim(),
       kitMode: config.kitMode === 'match' ? 'Matched complete kit' : 'Customized separately',
-      garments: 'Jersey, shorts and socks',
+      garments: 'Jersey, shorts, socks and tracksuit',
       shorts: { body: config.shortsBody, panel: config.shortsPanel, waist: config.shortsWaist, trim: config.shortsTrim },
       socks: { body: config.socksBody, cuff: config.socksCuff, stripe: config.socksStripe },
+      tracksuit: {
+        jacketBody: config.tracksuitBody,
+        sleeves: config.tracksuitSleeves,
+        panel: config.tracksuitPanel,
+        zip: config.tracksuitZip,
+        collar: config.tracksuitCollar,
+        cuff: config.tracksuitCuff,
+        pantsBody: config.pantsBody,
+        pantsStripe: config.pantsStripe,
+        pantsWaist: config.pantsWaist,
+        pantsCuff: config.pantsCuff,
+        pantsPocket: config.pantsPocket,
+        matching: config.tracksuitMatch,
+      },
     };
     onAdd(
       {
@@ -566,7 +597,7 @@ export function KitStudio({
         name: `${product.name} — Custom`,
         tag: 'Custom studio',
         price: 0,
-        description: `${kitStyle.label}, ${pattern.label} pattern. Jersey, shorts and socks. ${sizesText}.`,
+        description: `${kitStyle.label}, ${pattern.label} pattern. Jersey, shorts, socks and tracksuit. ${sizesText}.`,
       },
       sizesText,
       custom,
@@ -585,7 +616,7 @@ export function KitStudio({
     () => [
       ['Product', product.name],
       ['Kit style', kitStyle.label],
-      ['Garments', 'Jersey, shorts and socks'],
+      ['Garments', 'Jersey, shorts, socks and tracksuit'],
       ['Kit matching', config.kitMode === 'match' ? 'Complete kit matched' : 'Customized separately'],
       ['Jersey body', colorName(config.body)],
       ['Sleeves', colorName(config.sleeves)],
@@ -595,7 +626,16 @@ export function KitStudio({
       ['Shorts', `${colorName(config.shortsBody)} · side ${colorName(config.shortsPanel)} · waist ${colorName(config.shortsWaist)} · trim ${colorName(config.shortsTrim)}`],
       ['Socks', `${colorName(config.socksBody)} · cuff ${colorName(config.socksCuff)} · stripe, heel and toe ${colorName(config.socksStripe)}`],
       ['Sock design', socksPatterns.find((item) => item.id === config.socksPattern)?.label ?? 'Twin rings'],
-      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Jersey and shorts share it.`],
+      [
+        'Tracksuit jacket',
+        `${colorName(config.tracksuitBody)} · sleeves ${colorName(config.tracksuitSleeves)} · panels ${colorName(config.tracksuitPanel)} · zip ${colorName(config.tracksuitZip)} · collar ${colorName(config.tracksuitCollar)} · cuffs ${colorName(config.tracksuitCuff)}`,
+      ],
+      [
+        'Tracksuit trousers',
+        `${colorName(config.pantsBody)} · stripe ${colorName(config.pantsStripe)} · waist ${colorName(config.pantsWaist)} · pockets ${colorName(config.pantsPocket)} · cuffs ${colorName(config.pantsCuff)}`,
+      ],
+      ['Tracksuit matching', config.tracksuitMatch ? 'Trousers follow the jacket' : 'Jacket and trousers independent'],
+      ['Pattern', `${pattern.label} (${Math.round(config.patternIntensity * 100)}%). Jersey, shorts, tracksuit jacket and trousers share it.`],
       ['Logo', config.logo ? `Uploaded, ${getPlacementLabel(config.logoPlacement)}` : 'None'],
       ['Player name', config.playerName.trim() || 'None'],
       ['Number', config.playerNumber.trim() || 'None'],
@@ -736,12 +776,34 @@ export function KitStudio({
                   </button>
                 );
               })}
+            {editGarment === 'tracksuit' &&
+              [...jacketZones, ...pantsZones].map((zone) => {
+                const selected = activeTracksuit === zone.key;
+                return (
+                  <button
+                    key={zone.key}
+                    type="button"
+                    className={`part-chip ${selected ? 'active' : ''}`}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setActiveTracksuit(zone.key);
+                      if (stepIndex !== COLOR_STEP) setStepIndex(COLOR_STEP);
+                    }}
+                  >
+                    <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                    <span>{zone.label}</span>
+                  </button>
+                );
+              })}
           </div>
 
           <div className="studio-preview-controls">
             <div className="view-toggle" role="group" aria-label="Garment view">
               <button type="button" className={view === 'front' ? 'active' : ''} aria-pressed={view === 'front'} onClick={() => turnTo(0)}>
                 Front
+              </button>
+              <button type="button" className={view === 'quarter' ? 'active' : ''} aria-pressed={view === 'quarter'} onClick={() => turnTo(45)}>
+                3/4
               </button>
               <button type="button" className={view === 'side' ? 'active' : ''} aria-pressed={view === 'side'} onClick={() => turnTo(90)}>
                 Side
@@ -931,6 +993,7 @@ export function KitStudio({
                     </button>
                   ))}
                 </div>
+                {editGarment !== 'tracksuit' && (
                 <div className="kit-mode">
                   <span className="detail-label">Complete kit matching</span>
                   <div className="option-grid kit-mode-options" role="group" aria-label="Kit coordination">
@@ -959,6 +1022,7 @@ export function KitStudio({
                       : 'Customize Separately is on. Shorts and socks keep their own colors when the jersey changes.'}
                   </p>
                 </div>
+                )}
                 {editGarment === 'jersey' && (
                 <>
                 <span className="detail-label field-gap">Jersey parts</span>
@@ -1059,6 +1123,91 @@ export function KitStudio({
                   </>
                 )}
 
+                {editGarment === 'tracksuit' && (
+                  <>
+                    <div className="kit-mode">
+                      <span className="detail-label">Jacket and trousers matching</span>
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={config.tracksuitMatch}
+                          onChange={(event) => {
+                            update(
+                              { tracksuitMatch: event.target.checked },
+                              event.target.checked
+                                ? 'Trousers now follow the jacket colours.'
+                                : 'Jacket and trousers now keep their own colours.',
+                            );
+                          }}
+                        />
+                        <span>Match the trousers to the jacket automatically</span>
+                      </label>
+                      <p className="panel-note">
+                        {config.tracksuitMatch
+                          ? 'Matching is on. A jacket colour change also updates the trousers. Turn it off to keep the trousers as you set them.'
+                          : 'Matching is off. Jacket and trousers keep their own colours. A jacket change never overwrites the trousers.'}
+                      </p>
+                    </div>
+                    <span className="detail-label field-gap">Jacket parts</span>
+                    <div className="part-cards" role="group" aria-label="Tracksuit jacket parts">
+                      {jacketZones.map((zone) => {
+                        const selected = activeTracksuit === zone.key;
+                        return (
+                          <button
+                            key={zone.key}
+                            type="button"
+                            className={`part-card ${selected ? 'active' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => setActiveTracksuit(zone.key)}
+                          >
+                            <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                            <span>
+                              <strong>{zone.label}</strong>
+                              <small>{colorName(config[zone.key])}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <span className="detail-label field-gap">Trouser parts</span>
+                    <div className="part-cards" role="group" aria-label="Tracksuit trouser parts">
+                      {pantsZones.map((zone) => {
+                        const selected = activeTracksuit === zone.key;
+                        return (
+                          <button
+                            key={zone.key}
+                            type="button"
+                            className={`part-card ${selected ? 'active' : ''}`}
+                            aria-pressed={selected}
+                            onClick={() => setActiveTracksuit(zone.key)}
+                          >
+                            <i style={{ background: config[zone.key] }} aria-hidden="true" />
+                            <span>
+                              <strong>{zone.label}</strong>
+                              <small>{colorName(config[zone.key])}</small>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="active-part-panel">
+                      <ColorControl
+                        key={activeTracksuit}
+                        label={`${activeTracksuitLabel} color`}
+                        value={config[activeTracksuit]}
+                        onChange={(value) => setKitColor(activeTracksuit, value)}
+                        recent={recentColors}
+                        large
+                      />
+                    </div>
+                    <p className="panel-note kit-part-note">
+                      The tracksuit is a real two-piece set: zip jacket with stand collar, full sleeves, ribbed cuffs and hem, side
+                      panels and pockets, over full-length trousers with waistband, drawstring, knee folds, side stripes, pockets and
+                      ankle cuffs. The pattern follows the jacket and trousers colours.
+                    </p>
+                  </>
+                )}
+
                 {editGarment === 'socks' && (
                   <>
                     <span className="detail-label field-gap">Socks parts</span>
@@ -1120,7 +1269,7 @@ export function KitStudio({
               <>
                 <h3 className="step-title">Select a pattern</h3>
                 <p className="step-help">Patterns are drawn inside the garment shape. They use the pattern color below.</p>
-                <p className="panel-note pattern-kit-note">The pattern covers the jersey and the matching shorts. The socks stay solid. Pick the sock stripe design in Colors › Socks.</p>
+                <p className="panel-note pattern-kit-note">The pattern covers the jersey, the matching shorts and the tracksuit jacket and trousers. The socks stay solid. Pick the sock stripe design in Colors › Socks.</p>
                 {patternGroups.map(({ group, items }) => (
                   <div className="pattern-group" key={group}>
                     <span className="detail-label">{group}</span>
@@ -1359,7 +1508,7 @@ export function KitStudio({
             {step === 'review' && (
               <>
                 <h3 className="step-title">Review your design</h3>
-                <p className="step-help">Check the jersey, shorts and socks, then add the kit to your bag. Drag the kit to turn it.</p>
+                <p className="step-help">Check the jersey, shorts, socks and tracksuit, then add the kit to your bag. Drag the kit to turn it.</p>
                 <label className="design-name-input">
                   Design name
                   <input

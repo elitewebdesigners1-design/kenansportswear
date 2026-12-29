@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /*
   Real garment assets for the kit studio.
-  Models:  public/assets/models/jersey.glb, shorts.glb, socks.glb
+  Models:  public/assets/models/jersey.glb, shorts.glb, socks.glb, tracksuit.glb
   Textures: public/assets/textures/fabric-weave.png, rib-knit.png
   The studio applies colours, patterns, names and numbers to these meshes live.
 */
@@ -16,7 +16,12 @@ export type GarmentAssets = {
   rib: THREE.Texture;
 };
 
-const MODEL_URLS = ['/assets/models/jersey.glb', '/assets/models/shorts.glb', '/assets/models/socks.glb'];
+const MODEL_URLS = [
+  '/assets/models/jersey.glb',
+  '/assets/models/shorts.glb',
+  '/assets/models/socks.glb',
+  '/assets/models/tracksuit.glb',
+];
 const TEXTURE_URLS = {
   weave: '/assets/textures/fabric-weave.png',
   rib: '/assets/textures/rib-knit.png',

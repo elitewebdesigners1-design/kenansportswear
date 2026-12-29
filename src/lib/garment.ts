@@ -615,33 +615,41 @@ export function buildShortsRingSeam(
 
 /* ---------------- Socks: calf, ankle, heel, foot, sole and toe ---------------- */
 
+/*
+  Adult football socks in the same human scale as the jersey and shorts.
+  One model unit is about 34 cm on the kit, so an adult calf (38 cm around)
+  has a radius near 0.18 units and a size 9 foot is about 0.76 units long.
+*/
 const SOCK = {
-  x: 0.305,
-  topY: -2.18,
-  ankleY: -2.99,
-  soleY: -3.115,
-  heelZ: -0.14,
-  toeZ: 0.36,
+  x: 0.315,
+  topY: -2.12,
+  ankleY: -2.94,
+  soleY: -3.14,
+  heelZ: -0.27,
+  toeZ: 0.49,
 };
 
 function sockLegRadius(v: number) {
-  const top = 0.106;
-  const calf = 0.121;
-  const ankle = 0.087;
-  if (v < 0.28) return top + (calf - top) * smoothstep(v / 0.28);
-  return calf + (ankle - calf) * Math.pow(smoothstep((v - 0.28) / 0.72), 1.2);
+  const top = 0.152;
+  const calf = 0.182;
+  const ankle = 0.118;
+  if (v < 0.26) return top + (calf - top) * smoothstep(v / 0.26);
+  return calf + (ankle - calf) * Math.pow(smoothstep((v - 0.26) / 0.74), 1.15);
 }
 
 function sockLegScaled(side: number, u: number, v: number, target: THREE.Vector3, scale: number) {
   const angle = u * TAU;
   const y = SOCK.topY + (SOCK.ankleY - SOCK.topY) * v;
-  /* Ribbed cuff, soft wrinkles above the heel, gentle knit waviness. */
-  const collar = 1 + 0.04 * Math.exp(-v * 14);
-  const wrinkle = smoothstep((v - 0.76) / 0.24);
+  /* Ribbed upper cuff with real knit ribs, soft wrinkles above the heel, gentle knit waviness. */
+  const cuff = smoothstep((0.21 - v) / 0.21);
+  const ribs = 1 + 0.022 * cuff * Math.sin(angle * 52) + 0.018 * Math.exp(-v * 12);
+  const wrinkle = smoothstep((v - 0.74) / 0.26);
   const folds =
-    1 + wrinkle * (0.03 * Math.sin(v * 52 + Math.cos(angle * 2) * 1.7) + 0.02 * Math.sin(angle * 3 + v * 8));
-  const r = sockLegRadius(v) * collar * folds * scale;
-  target.set(side * SOCK.x + Math.cos(angle) * r, y, Math.sin(angle) * r * 1.06);
+    1 +
+    wrinkle * (0.034 * Math.sin(v * 46 + Math.cos(angle * 2) * 1.7) + 0.02 * Math.sin(angle * 3 + v * 8)) +
+    0.008 * Math.sin(angle * 5 + v * 18);
+  const r = sockLegRadius(v) * ribs * folds * scale;
+  target.set(side * SOCK.x + Math.cos(angle) * r, y, Math.sin(angle) * r * 1.08);
   return target;
 }
 
@@ -650,15 +658,15 @@ export function sockLegPoint(side: number, u: number, v: number, target: THREE.V
 }
 
 function footWidth(s: number) {
-  if (s < 0.34) return 0.068 + (0.083 - 0.068) * smoothstep(s / 0.34);
-  if (s < 0.72) return 0.083 + (0.095 - 0.083) * smoothstep((s - 0.34) / 0.38);
-  return 0.095 + (0.056 - 0.095) * smoothstep((s - 0.72) / 0.28);
+  if (s < 0.22) return 0.098 + (0.12 - 0.098) * smoothstep(s / 0.22);
+  if (s < 0.7) return 0.12 + (0.144 - 0.12) * smoothstep((s - 0.22) / 0.48);
+  return 0.144 + (0.084 - 0.144) * smoothstep((s - 0.7) / 0.3);
 }
 
 function footHeight(s: number) {
-  if (s < 0.3) return 0.128 + (0.108 - 0.128) * smoothstep(s / 0.3);
-  if (s < 0.68) return 0.108 + (0.082 - 0.108) * smoothstep((s - 0.3) / 0.38);
-  return 0.082 + (0.056 - 0.082) * smoothstep((s - 0.68) / 0.32);
+  if (s < 0.24) return 0.168 + (0.152 - 0.168) * smoothstep(s / 0.24);
+  if (s < 0.62) return 0.152 + (0.12 - 0.152) * smoothstep((s - 0.24) / 0.38);
+  return 0.12 + (0.084 - 0.12) * smoothstep((s - 0.62) / 0.38);
 }
 
 /* Foot loft from the back of the heel (s 0) to the toe tip (s 1). */
@@ -672,38 +680,62 @@ function sockFootScaled(side: number, u: number, s: number, target: THREE.Vector
   const cy = SOCK.soleY + hBase;
   const cosA = Math.cos(angle);
   const sinA = Math.sin(angle);
-  /* The underside is boxier than the top so the sole rests flat on the ground. */
-  const yLocal = sinA < 0 ? -Math.pow(Math.abs(sinA), 0.6) * h : Math.pow(Math.abs(sinA), 0.85) * h;
+  /* The underside is boxier than the top so the sock rests flat on the floor. */
+  const yLocal = sinA < 0 ? -Math.pow(Math.abs(sinA), 0.55) * h : Math.pow(Math.abs(sinA), 0.85) * h;
   target.set(side * SOCK.x + sq(cosA, 0.82) * w, cy + yLocal, z);
   return target;
 }
 
 export const buildSockLeg = (side: number) =>
-  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1), 44, 34, 0, 1, 0, 1);
+  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1), 72, 44, 0, 1, 0, 1);
 
 export const buildSockFoot = (side: number) =>
-  buildGrid((u, v, target) => sockFootScaled(side, u, v, target, 1), 40, 34, 0, 1, 0, 1);
+  buildGrid((u, v, target) => sockFootScaled(side, u, v, target, 1), 48, 40, 0, 1, 0, 1);
 
 export const buildSockCuff = (side: number) =>
-  buildGrid((u, v, target) => sockLegScaled(side, u, v * 0.185, target, 1.022), 44, 5, 0, 1, 0, 1);
+  buildGrid((u, v, target) => sockLegScaled(side, u, v * 0.2, target, 1.024), 72, 6, 0, 1, 0, 1);
 
 export const buildSockStripe = (side: number, v0: number, v1: number) =>
   buildGrid(
-    (u, v, target) => sockLegScaled(side, u, v0 + (v1 - v0) * v, target, 1.014),
-    44,
-    2,
+    (u, v, target) => sockLegScaled(side, u, v0 + (v1 - v0) * v, target, 1.016),
+    72,
+    3,
     0,
     1,
     0,
     1,
   );
 
-/* Heel and toe blocks in the stripe colour (part of the foot loft). */
+/* Reinforced heel and toe blocks in the stripe colour (part of the foot loft). */
 export const buildSockFootBlock = (side: number, s0: number, s1: number) =>
   buildGrid(
-    (u, v, target) => sockFootScaled(side, u, s0 + (s1 - s0) * v, target, 1.03),
+    (u, v, target) => sockFootScaled(side, u, s0 + (s1 - s0) * v, target, 1.022),
+    48,
+    8,
+    0,
+    1,
+    0,
+    1,
+  );
+
+/* Padded reinforced sole under the foot, from the heel to the toe. */
+export const buildSockSole = (side: number) =>
+  buildGrid(
+    (u, v, target) => {
+      const angle = u * TAU;
+      const s = v;
+      const z = SOCK.heelZ + 0.025 + (SOCK.toeZ - 0.03 - (SOCK.heelZ + 0.025)) * s;
+      const round = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(2 * s - 1), 12)), 0.5);
+      const w = (footWidth(Math.min(0.999, Math.max(0.001, s))) * 0.9 + 0.008) * round;
+      const half = 0.032 * (1 - 0.2 * s);
+      target.set(
+        side * SOCK.x + Math.cos(angle) * w,
+        SOCK.soleY - 0.004 + Math.sin(angle) * half,
+        z,
+      );
+    },
+    32,
     40,
-    6,
     0,
     1,
     0,
@@ -712,10 +744,10 @@ export const buildSockFootBlock = (side: number, s0: number, s1: number) =>
 
 /* Front of the calf patch for the wordmark. */
 export const buildSockPatch = (side: number) =>
-  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1.016), 12, 6, 0.38, 0.12, 0.44, 0.58);
+  buildGrid((u, v, target) => sockLegScaled(side, u, v, target, 1.016), 14, 6, 0.38, 0.12, 0.44, 0.58);
 
 /* Stitch ring around the leg (cuff join) and around the toe box. */
-export function buildSockRingSeam(side: number, v: number, offset = 0.009, radius = 0.0035) {
+export function buildSockRingSeam(side: number, v: number, offset = 0.007, radius = 0.0035) {
   const points: THREE.Vector3[] = [];
   for (let i = 0; i < 72; i += 1) {
     const p = sockLegScaled(side, i / 72, v, new THREE.Vector3(), 1);

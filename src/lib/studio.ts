@@ -3,7 +3,7 @@
 
 export type SleeveLength = 'short' | 'long';
 
-export type GarmentId = 'jersey' | 'shorts' | 'socks';
+export type GarmentId = 'jersey' | 'shorts' | 'socks' | 'tracksuit';
 export type KitMode = 'match' | 'separate';
 export type KitViewMode = 'complete' | GarmentId;
 
@@ -17,12 +17,39 @@ export const socksPatterns: { id: SocksPattern; label: string; detail: string }[
 
 export type ShortsKey = 'shortsBody' | 'shortsPanel' | 'shortsWaist' | 'shortsTrim';
 export type SocksKey = 'socksBody' | 'socksCuff' | 'socksStripe';
-export type KitPartKey = ZoneKey | ShortsKey | SocksKey;
+export type JacketKey =
+  | 'tracksuitBody'
+  | 'tracksuitSleeves'
+  | 'tracksuitPanel'
+  | 'tracksuitZip'
+  | 'tracksuitCollar'
+  | 'tracksuitCuff';
+export type PantsKey = 'pantsBody' | 'pantsStripe' | 'pantsWaist' | 'pantsCuff' | 'pantsPocket';
+export type TracksuitKey = JacketKey | PantsKey;
+export type KitPartKey = ZoneKey | ShortsKey | SocksKey | TracksuitKey;
 
 export const garments: { id: GarmentId; label: string }[] = [
   { id: 'jersey', label: 'Jersey' },
   { id: 'shorts', label: 'Shorts' },
   { id: 'socks', label: 'Socks' },
+  { id: 'tracksuit', label: 'Tracksuit' },
+];
+
+export const jacketZones: { key: JacketKey; label: string }[] = [
+  { key: 'tracksuitBody', label: 'Jacket body' },
+  { key: 'tracksuitSleeves', label: 'Sleeves' },
+  { key: 'tracksuitPanel', label: 'Side panels' },
+  { key: 'tracksuitZip', label: 'Zipper' },
+  { key: 'tracksuitCollar', label: 'Collar' },
+  { key: 'tracksuitCuff', label: 'Cuffs & hem' },
+];
+
+export const pantsZones: { key: PantsKey; label: string }[] = [
+  { key: 'pantsBody', label: 'Trouser body' },
+  { key: 'pantsStripe', label: 'Side stripe' },
+  { key: 'pantsWaist', label: 'Waistband' },
+  { key: 'pantsPocket', label: 'Pockets' },
+  { key: 'pantsCuff', label: 'Ankle cuffs' },
 ];
 
 export const shortsZones: { key: ShortsKey; label: string }[] = [
@@ -221,6 +248,18 @@ export type KitConfig = {
   shortsNumber: boolean;
   socksBrand: boolean;
   socksPattern: SocksPattern;
+  tracksuitBody: string;
+  tracksuitSleeves: string;
+  tracksuitPanel: string;
+  tracksuitZip: string;
+  tracksuitCollar: string;
+  tracksuitCuff: string;
+  pantsBody: string;
+  pantsStripe: string;
+  pantsWaist: string;
+  pantsCuff: string;
+  pantsPocket: string;
+  tracksuitMatch: boolean;
 };
 
 export const defaultConfig: KitConfig = {
@@ -256,6 +295,18 @@ export const defaultConfig: KitConfig = {
   shortsNumber: true,
   socksBrand: true,
   socksPattern: 'rings',
+  tracksuitBody: '#0B1E4B',
+  tracksuitSleeves: '#0B1E4B',
+  tracksuitPanel: '#E1A928',
+  tracksuitZip: '#E1A928',
+  tracksuitCollar: '#E1A928',
+  tracksuitCuff: '#E1A928',
+  pantsBody: '#0B1E4B',
+  pantsStripe: '#E1A928',
+  pantsWaist: '#E1A928',
+  pantsCuff: '#E1A928',
+  pantsPocket: '#E1A928',
+  tracksuitMatch: true,
 };
 
 export type StudioProduct = {
@@ -293,6 +344,20 @@ export type CustomDesign = {
   garments?: string;
   shorts?: { body: string; panel: string; waist: string; trim: string };
   socks?: { body: string; cuff: string; stripe: string };
+  tracksuit?: {
+    jacketBody: string;
+    sleeves: string;
+    panel: string;
+    zip: string;
+    collar: string;
+    cuff: string;
+    pantsBody: string;
+    pantsStripe: string;
+    pantsWaist: string;
+    pantsCuff: string;
+    pantsPocket: string;
+    matching: boolean;
+  };
 };
 
 export function getGarmentLabel(id: GarmentId): string {
@@ -300,11 +365,13 @@ export function getGarmentLabel(id: GarmentId): string {
 }
 
 /* When the kit is matched, shorts and socks follow the jersey colours.
-   A change to the jersey never overwrites a separate kit. */
+   A change to the jersey never overwrites a separate kit.
+   For the tracksuit, jacket changes update the trousers only while the
+   separate tracksuit match switch is on. Trouser choices never touch the jacket. */
 export function coordinatedKit(patch: Partial<KitConfig>, base: KitConfig): Partial<KitConfig> {
-  if (patch.kitMode === 'separate') return patch;
   const next = { ...base, ...patch };
-  if (next.kitMode !== 'match') return patch;
+  let result: Partial<KitConfig> = { ...patch };
+
   const jerseyKeys: (keyof KitConfig)[] = [
     'body',
     'sleeves',
@@ -316,17 +383,43 @@ export function coordinatedKit(patch: Partial<KitConfig>, base: KitConfig): Part
     'numberColor',
     'kitMode',
   ];
-  if (!jerseyKeys.some((key) => key in patch)) return patch;
-  return {
-    ...patch,
-    shortsBody: next.body,
-    shortsPanel: next.sidePanel,
-    shortsWaist: next.collar,
-    shortsTrim: next.collar,
-    socksBody: next.body,
-    socksCuff: next.collar,
-    socksStripe: next.shoulders,
-  };
+  if (
+    next.kitMode === 'match' &&
+    patch.kitMode !== 'separate' &&
+    jerseyKeys.some((key) => key in patch)
+  ) {
+    result = {
+      ...result,
+      shortsBody: next.body,
+      shortsPanel: next.sidePanel,
+      shortsWaist: next.collar,
+      shortsTrim: next.collar,
+      socksBody: next.body,
+      socksCuff: next.collar,
+      socksStripe: next.shoulders,
+    };
+  }
+
+  const jacketKeys: (keyof KitConfig)[] = [
+    'tracksuitBody',
+    'tracksuitSleeves',
+    'tracksuitPanel',
+    'tracksuitCollar',
+    'tracksuitCuff',
+    'tracksuitZip',
+  ];
+  if (next.tracksuitMatch && (patch.tracksuitMatch === true || jacketKeys.some((key) => key in patch))) {
+    result = {
+      ...result,
+      pantsBody: next.tracksuitBody,
+      pantsStripe: next.tracksuitPanel,
+      pantsWaist: next.tracksuitCollar,
+      pantsCuff: next.tracksuitCuff,
+      pantsPocket: next.tracksuitPanel,
+    };
+  }
+
+  return result;
 }
 
 export function getKitStyle(id: string): KitStyle {

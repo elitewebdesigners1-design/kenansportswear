@@ -7,11 +7,13 @@
     public/assets/models/jersey.glb
     public/assets/models/shorts.glb
     public/assets/models/socks.glb
+    public/assets/models/tracksuit.glb
     public/assets/textures/fabric-weave.png
     public/assets/textures/rib-knit.png
 
-  The GLB files hold the garment geometry built from src/lib/garment.ts.
-  Colours, patterns, names and numbers are applied live in the studio.
+  The GLB files hold the garment geometry built from src/lib/garment.ts and
+  src/lib/tracksuit.ts. Colours, patterns, names and numbers are applied live
+  in the studio.
 */
 import { build } from 'esbuild';
 import { deflateSync } from 'node:zlib';
@@ -37,7 +39,7 @@ if (typeof globalThis.FileReader === 'undefined') {
 
 async function loadGarmentModule() {
   await build({
-    entryPoints: [path.join(root, 'src/lib/garment.ts')],
+    entryPoints: [path.join(root, 'src/lib/models.ts')],
     bundle: true,
     format: 'esm',
     platform: 'node',
@@ -116,6 +118,59 @@ add(shorts, 'shorts_waist_stitch', g.buildShortsRingSeam(g.shortsHipPoint, 0.016
 add(shorts, 'shorts_waist_seam', g.buildShortsRingSeam(g.shortsWaistPoint, 0.86, 0.009, 0.0034));
 add(shorts, 'shorts_number_patch', g.buildShortsNumberPatch(1));
 
+/* ---------------- Tracksuit: jacket + full-length trousers ---------------- */
+const tracksuit = new THREE.Group();
+tracksuit.name = 'tracksuit';
+add(tracksuit, 'jacket_torso', g.buildJacketTorso());
+add(tracksuit, 'jacket_yoke', g.buildJacketYoke());
+add(tracksuit, 'jacket_side_left', g.buildJacketSidePanel(0, 0.035));
+add(tracksuit, 'jacket_side_right', g.buildJacketSidePanel(0.465, 0.535));
+add(tracksuit, 'jacket_side_seam', g.buildJacketSidePanel(0.965, 1));
+add(tracksuit, 'jacket_collar', g.buildJacketCollar());
+add(tracksuit, 'jacket_zip', g.buildJacketZip());
+add(tracksuit, 'jacket_zip_pull', g.buildJacketZipPull());
+add(tracksuit, 'jacket_pocket_left', g.buildJacketPocket(-1));
+add(tracksuit, 'jacket_pocket_right', g.buildJacketPocket(1));
+add(tracksuit, 'jacket_hem_band', g.buildJacketHemBand());
+add(tracksuit, 'jacket_hem_stitch_low', g.buildJacketRingSeam(0.055, 0.009, 0.006));
+add(tracksuit, 'jacket_hem_stitch_upper', g.buildJacketRingSeam(0.075, 0.0085, 0.0045));
+add(tracksuit, 'jacket_yoke_seam', g.buildJacketYokeSeam());
+add(tracksuit, 'jacket_side_stitch_left', g.buildJacketSideSeam(0, 0.03, 0.975, 0.008, 0.005));
+add(tracksuit, 'jacket_side_stitch_right', g.buildJacketSideSeam(0.5, 0.03, 0.975, 0.008, 0.005));
+for (const [sideSuffix, side] of [
+  ['left', -1],
+  ['right', 1],
+]) {
+  add(tracksuit, `jacket_sleeve_${sideSuffix}`, g.buildJacketSleeve(side, true));
+  add(tracksuit, `jacket_cuff_${sideSuffix}`, g.buildJacketCuff(side, true));
+  add(tracksuit, `jacket_cap_${sideSuffix}`, g.buildJacketSleeveCap(side, true));
+  add(tracksuit, `jacket_armhole_${sideSuffix}`, g.buildJacketArmholeSeam(side));
+  add(tracksuit, `jacket_cuff_seam_${sideSuffix}`, g.buildJacketCuffSeam(side));
+}
+add(tracksuit, 'pants_hip', g.buildPantsHip());
+add(tracksuit, 'pants_waistband', g.buildPantsWaistband());
+add(tracksuit, 'pants_hip_stripe_a', g.buildPantsHipStripe(0));
+add(tracksuit, 'pants_hip_stripe_b', g.buildPantsHipStripe(0.5));
+add(tracksuit, 'pants_waist_stitch', g.buildPantsWaistStitch());
+add(tracksuit, 'pants_waist_seam', g.buildPantsWaistSeam());
+add(tracksuit, 'pants_drawstring_left', g.buildPantsDrawstring(-1));
+add(tracksuit, 'pants_drawstring_right', g.buildPantsDrawstring(1));
+add(tracksuit, 'pants_pocket_left', g.buildPantsPocket(-1));
+add(tracksuit, 'pants_pocket_right', g.buildPantsPocket(1));
+for (const [sideSuffix, side] of [
+  ['left', -1],
+  ['right', 1],
+]) {
+  add(tracksuit, `pants_leg_${sideSuffix}`, g.buildPantsLeg(side));
+  add(tracksuit, `pants_cuff_${sideSuffix}`, g.buildPantsCuff(side));
+  add(tracksuit, `pants_stripe_${sideSuffix}`, g.buildPantsSideStripe(side));
+  add(tracksuit, `pants_leg_seam_in_${sideSuffix}`, g.buildPantsLegSeam(side, 0.5, 0.04, 0.93, -0.008, 0.0038));
+  add(tracksuit, `pants_leg_seam_out_${sideSuffix}`, g.buildPantsLegSeam(side, 0, 0.04, 0.93, -0.008, 0.0038));
+  add(tracksuit, `pants_knee_seam_${sideSuffix}`, g.buildPantsLegRing(side, 0.5, -0.009, 0.0036));
+  add(tracksuit, `pants_hem_stitch_${sideSuffix}`, g.buildPantsLegRing(side, 0.932, -0.011, 0.004));
+}
+add(tracksuit, 'pants_number_patch', g.buildPantsNumberPatch(1));
+
 /* ---------------- Socks ---------------- */
 const socks = new THREE.Group();
 socks.name = 'socks';
@@ -126,24 +181,25 @@ for (const [sideSuffix, side] of [
   add(socks, `socks_leg_${sideSuffix}`, g.buildSockLeg(side));
   add(socks, `socks_foot_${sideSuffix}`, g.buildSockFoot(side));
   add(socks, `socks_cuff_${sideSuffix}`, g.buildSockCuff(side));
-  add(socks, `socks_heel_${sideSuffix}`, g.buildSockFootBlock(side, 0, 0.22));
+  add(socks, `socks_heel_${sideSuffix}`, g.buildSockFootBlock(side, 0, 0.24));
   add(socks, `socks_toe_${sideSuffix}`, g.buildSockFootBlock(side, 0.8, 1));
+  add(socks, `socks_sole_${sideSuffix}`, g.buildSockSole(side));
   add(socks, `socks_patch_${sideSuffix}`, g.buildSockPatch(side));
-  add(socks, `socks_cuff_seam_${sideSuffix}`, g.buildSockRingSeam(side, 0.185, 0.009, 0.0032));
+  add(socks, `socks_cuff_seam_${sideSuffix}`, g.buildSockRingSeam(side, 0.2, 0.007, 0.0032));
   add(socks, `socks_toe_seam_${sideSuffix}`, g.buildSockToeSeam(side));
 }
 const stripeDesigns = {
   rings: [
-    [0.235, 0.285],
-    [0.335, 0.385],
+    [0.255, 0.31],
+    [0.355, 0.41],
   ],
-  band: [[0.26, 0.37]],
+  band: [[0.28, 0.4]],
   hoops: [
-    [0.25, 0.272],
-    [0.31, 0.332],
-    [0.37, 0.392],
-    [0.43, 0.452],
-    [0.49, 0.512],
+    [0.27, 0.294],
+    [0.33, 0.354],
+    [0.39, 0.414],
+    [0.45, 0.474],
+    [0.51, 0.534],
   ],
 };
 for (const [pattern, bands] of Object.entries(stripeDesigns)) {
@@ -166,6 +222,7 @@ for (const [filename, group] of [
   ['jersey.glb', jersey],
   ['shorts.glb', shorts],
   ['socks.glb', socks],
+  ['tracksuit.glb', tracksuit],
 ]) {
   const glb = await exporter.parseAsync(group, { binary: true, onlyVisible: false });
   const buffer = Buffer.from(glb);
