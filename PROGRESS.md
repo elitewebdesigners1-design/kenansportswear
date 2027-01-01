@@ -265,3 +265,13 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Trouser cloth: same polyester profile, quieter sheen (0.1) and higher environment light (0.46) so the print reads as bright as the shorts.
 - Shorts keep `legProfile: 'ring'`; `shorts.glb` is unchanged, so the shorts keep their current look.
 - Checked in local Chromium: trousers front, side and back at 120%, full tracksuit front at 100%; legs separate and tapered, no cracks, console clean. Typecheck, lint and build pass.
+
+## 2027-01-01 — Unified studio lighting and natural trouser crotch
+
+- Lighting is set once at scene level in `Jersey3D.tsx` and used by every garment view. Colour pipeline: ACES filmic tone mapping, exposure 1, sRGB output, one shared room environment map.
+- Every light is now directional or hemisphere. The spot light and the point light (positional, so they lit the top garments more than the trousers and socks) are replaced by a soft top directional light, a low bounce fill and slightly higher ambient and hemisphere fill. All garments get the same light at any height.
+- Jersey, shorts and tracksuit cloth share one polyester profile: roughness 0.88, sheen 0.28, sheen roughness 0.8, environment light 0.42. The local trouser material override is removed. Knit and rib use the same environment light.
+- Trouser crotch: crotch raised to a real rise (y -1.69). Below the crotch the leg centres move outward quickly (0.25 at the crotch to 0.268), so the inner legs part at once: gap 0.025 at y -1.84, 0.056 at -2.22, 0.118 at the cuff, 0.138 at the hem. No closed line or dark wall between the legs. Outer edges stay smooth (0.500 to 0.505 to 0.386).
+- Knee folds and cuff gathers stay soft; they follow the new leg shape.
+- Shorts keep `legProfile: 'ring'`; `shorts.glb`, `jersey.glb` and `socks.glb` are unchanged.
+- Checked in local Chromium: complete kit front at 100%, tracksuit front at 120%, full tracksuit front at 100%, trousers front, 3/4, side and back at 120%. Console clean. Typecheck, lint and build pass.

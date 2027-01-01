@@ -262,7 +262,7 @@ function createTrouser(fit: TrouserFit) {
 const PANTS = {
   waistTopY: -0.985,
   waistY: -1.1,
-  crotchY: -1.655,
+  crotchY: -1.69,
   hemY: -3.005,
   /* The seat rolls into the legs over the short rise below the hip bones, so
      the print stays clean over the hip and the crotch crease stays local. */
@@ -286,42 +286,46 @@ const P_RZ: Key[] = [
   [-1.655, 0.268],
 ];
 /* Legs: thigh 0.25 radius at the crotch (outer edge 0.50, level with the pelvis),
-   knee 0.20, calf 0.206, ankle cuff 0.146. */
+   knee 0.198, calf 0.204, ankle cuff 0.146. The leg centres move outward
+   quickly below the crotch, so the inner legs part and show a real opening
+   instead of a closed line between the legs. */
 const P_LEG_RX: Key[] = [
-  [-1.655, 0.25],
-  [-1.8, 0.246],
-  [-2.0, 0.232],
-  [-2.2, 0.216],
-  [-2.34, 0.2],
-  [-2.5, 0.206],
-  [-2.68, 0.188],
-  [-2.82, 0.166],
+  [-1.69, 0.25],
+  [-1.76, 0.244],
+  [-1.84, 0.24],
+  [-2.02, 0.228],
+  [-2.22, 0.212],
+  [-2.36, 0.198],
+  [-2.52, 0.204],
+  [-2.7, 0.186],
+  [-2.83, 0.164],
   [-2.885, 0.146],
   [-3.005, 0.124],
 ];
 const P_LEG_RZ: Key[] = [
-  [-1.655, 0.238],
-  [-1.8, 0.234],
-  [-2.0, 0.22],
-  [-2.2, 0.205],
-  [-2.34, 0.194],
-  [-2.5, 0.2],
-  [-2.68, 0.182],
-  [-2.82, 0.158],
+  [-1.69, 0.238],
+  [-1.84, 0.236],
+  [-2.02, 0.222],
+  [-2.22, 0.206],
+  [-2.36, 0.194],
+  [-2.52, 0.2],
+  [-2.7, 0.182],
+  [-2.83, 0.158],
   [-2.885, 0.138],
   [-3.005, 0.116],
 ];
 const P_LEG_CX: Key[] = [
-  [-1.655, 0.25],
-  [-1.8, 0.253],
-  [-2.0, 0.255],
-  [-2.2, 0.256],
-  [-2.34, 0.256],
-  [-2.5, 0.258],
-  [-2.68, 0.256],
-  [-2.82, 0.254],
-  [-2.885, 0.252],
-  [-3.005, 0.25],
+  [-1.69, 0.25],
+  [-1.76, 0.259],
+  [-1.84, 0.265],
+  [-2.02, 0.268],
+  [-2.22, 0.268],
+  [-2.36, 0.268],
+  [-2.52, 0.27],
+  [-2.7, 0.268],
+  [-2.83, 0.266],
+  [-2.885, 0.264],
+  [-3.005, 0.262],
 ];
 
 const pantsFit: TrouserFit = {
@@ -347,14 +351,14 @@ const pantsFit: TrouserFit = {
     const cx = curve(P_LEG_CX, y);
     const back = Math.max(0, -Math.sin(angle));
     /* Soft folds around the knee, deeper behind it, gathered above the cuff. */
-    const knee = gauss(y + 2.34, 0.16);
+    const knee = gauss(y + 2.36, 0.16);
     const cuffZone = smooth((-2.715 - y) / 0.17);
     const folds =
       1 +
       knee *
-        (0.011 * Math.sin((y + 2.34) * 30 + 1.1 + side * 0.7 + 0.9 * Math.sin(angle * 2)) +
+        (0.011 * Math.sin((y + 2.36) * 30 + 1.1 + side * 0.7 + 0.9 * Math.sin(angle * 2)) +
           0.004 * Math.sin(angle * 3 + side)) +
-      knee * back * 0.008 * Math.sin((y + 2.34) * 40 + side * 0.9) +
+      knee * back * 0.008 * Math.sin((y + 2.36) * 40 + side * 0.9) +
       cuffZone * (0.009 * Math.sin(angle * 5 + side * 0.8 + y * 5) + 0.004 * Math.sin(angle * 3 - 1.2)) +
       0.002 * gauss(y + 2.52, 0.22) * Math.sin(angle * 2 + side);
     const x = q(Math.cos(angle), 0.92) * rx * folds;

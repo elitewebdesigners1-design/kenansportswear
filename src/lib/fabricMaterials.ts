@@ -49,14 +49,16 @@ export function createSportswearFabricMaterial(
 
 /* One profile per garment part. Spread into meshPhysicalMaterial in the scene. */
 export const FABRIC = {
+  /* Jersey, shorts and tracksuit cloth share one polyester base, so the same
+     scene light gives them the same brightness. */
   jersey: {
     roughness: 0.88,
     metalness: 0,
-    sheen: 0.38,
-    sheenRoughness: 0.68,
+    sheen: 0.28,
+    sheenRoughness: 0.8,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.5,
+    envMapIntensity: 0.42,
   },
   mesh: {
     roughness: 0.93,
@@ -65,7 +67,7 @@ export const FABRIC = {
     sheenRoughness: 0.9,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.42,
   },
   rib: {
     roughness: 0.9,
@@ -74,22 +76,22 @@ export const FABRIC = {
     sheenRoughness: 0.78,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.4,
   },
   shorts: {
     roughness: 0.88,
     metalness: 0,
-    sheen: 0.2,
-    sheenRoughness: 0.82,
+    sheen: 0.28,
+    sheenRoughness: 0.8,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.32,
+    envMapIntensity: 0.42,
   },
   tracksuit: {
     roughness: 0.88,
     metalness: 0,
-    sheen: 0.2,
-    sheenRoughness: 0.82,
+    sheen: 0.28,
+    sheenRoughness: 0.8,
     sheenColor: '#ffffff',
     clearcoat: 0,
     envMapIntensity: 0.42,
@@ -97,11 +99,11 @@ export const FABRIC = {
   knit: {
     roughness: 0.92,
     metalness: 0,
-    sheen: 0.42,
+    sheen: 0.36,
     sheenRoughness: 0.86,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.34,
+    envMapIntensity: 0.4,
   },
   sole: {
     roughness: 0.96,

@@ -126,9 +126,7 @@ const CAMERA: Record<KitViewMode, { front: THREE.Vector3; side: THREE.Vector3; b
 /* Material presets from the shared textile system: matte cloth, never plastic. */
 const cloth = FABRIC.shorts;
 const jerseyCloth = FABRIC.jersey;
-/* Trouser cloth: same performance polyester, with a quieter sheen so the
-   print stays crisp on the long leg panels. */
-const pantsCloth = { ...FABRIC.tracksuit, sheen: 0.1, envMapIntensity: 0.46 };
+const pantsCloth = FABRIC.tracksuit;
 
 type AssetSet = GarmentAssets | null;
 
@@ -190,6 +188,11 @@ function fabricMaps(
 function StudioEnvironment() {
   const { gl, scene } = useThree();
   useEffect(() => {
+    /* One colour pipeline for every garment: ACES filmic tone mapping with a
+       fixed exposure and sRGB output, so no cloth reads brighter or darker. */
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = 1;
+    gl.outputColorSpace = THREE.SRGBColorSpace;
     const pmrem = new THREE.PMREMGenerator(gl);
     const texture = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = texture;
@@ -1364,13 +1367,16 @@ function Scene(props: Props & { assets: AssetSet }) {
   return (
     <>
       <StudioEnvironment />
-      {/* Product studio lighting: a neutral soft key from upper left, gentle fill
-          from the right and a warm back rim. Normal bias removes cloth shadow acne. */}
-      <ambientLight intensity={0.24} />
-      <hemisphereLight args={['#eef4ff', '#1a2334', 0.5]} />
+      {/* One studio rig for the whole kit. Every light is directional or
+          hemisphere, so the jersey, shorts, jacket and trousers at any height
+          receive the same light: soft key, gentle fill, warm and cool rims,
+          a low bounce fill and a soft top light. Normal bias removes cloth
+          shadow acne. */}
+      <ambientLight intensity={0.34} />
+      <hemisphereLight args={['#eef4ff', '#1a2334', 0.55]} />
       <directionalLight
         position={[3.4, 5.8, 5.4]}
-        intensity={2.5}
+        intensity={2.3}
         color="#fff8ef"
         castShadow
         shadow-mapSize={[2048, 2048]}
@@ -1378,12 +1384,11 @@ function Scene(props: Props & { assets: AssetSet }) {
         shadow-normalBias={0.035}
         shadow-radius={4}
       />
-      <directionalLight position={[-4.8, 2.8, 4.2]} intensity={0.85} color="#dfe9ff" />
-      <directionalLight position={[-3.2, 3.0, -4.6]} intensity={1.35} color="#ffe0b8" />
+      <directionalLight position={[-4.8, 2.8, 4.2]} intensity={1.0} color="#dfe9ff" />
+      <directionalLight position={[-3.2, 3.0, -4.6]} intensity={1.2} color="#ffe0b8" />
       <directionalLight position={[4.2, 2.4, -3.8]} intensity={0.7} color="#cfdcff" />
-      <directionalLight position={[0.6, -1.2, 4.2]} intensity={0.32} color="#fff0dc" />
-      <spotLight position={[0.4, 4.4, 3.4]} angle={0.72} penumbra={1} intensity={2.0} color="#fff6ea" />
-      <pointLight position={[0, 0.9, -3.6]} intensity={1.1} distance={9} color="#ffb066" />
+      <directionalLight position={[0.6, -1.2, 4.2]} intensity={0.42} color="#fff0dc" />
+      <directionalLight position={[0.4, 4.4, 3.4]} intensity={0.9} color="#fff6ea" />
 
       {showJersey && <Jersey config={props.config} assets={props.assets} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
       {showShorts && <Shorts config={props.config} assets={props.assets} />}
