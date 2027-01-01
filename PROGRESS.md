@@ -275,3 +275,11 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Knee folds and cuff gathers stay soft; they follow the new leg shape.
 - Shorts keep `legProfile: 'ring'`; `shorts.glb`, `jersey.glb` and `socks.glb` are unchanged.
 - Checked in local Chromium: complete kit front at 100%, tracksuit front at 120%, full tracksuit front at 100%, trousers front, 3/4, side and back at 120%. Console clean. Typecheck, lint and build pass.
+
+## 2027-01-01 — Wider trouser leg gap
+
+- The leg centres now move further outward below the crotch (0.25 at the crotch to 0.28 at mid thigh), and the leg rings are slightly slimmer, so the opening between the legs is about 1.5 times wider.
+- Gap between the inner edges: 0.032 at y -1.76, 0.042 at -1.84, 0.060 at -2.02, 0.078 at -2.22, 0.092 at the knee, 0.138 at the cuff, 0.158 at the hem.
+- Outer edge and crotch connection stay the same: pelvis 0.505, thigh outer 0.482 at -2.22, hem outer 0.386. No mesh intersections.
+- Shorts keep `legProfile: 'ring'`; `jersey.glb`, `shorts.glb` and `socks.glb` are unchanged.
+- Checked in local Chromium: trousers front and 3/4 at 120%. Console clean. Typecheck, lint and build pass.
