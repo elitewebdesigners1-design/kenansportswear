@@ -254,3 +254,14 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Removed the old shorts builders from `garment.ts` and the old trouser builders from `tracksuit.ts`; export updated (shorts 7 meshes, tracksuit 30).
 - Cloth sheen reduced for shorts and trousers (0.2, envMapIntensity 0.32) and normal scale 0.34.
 - Checked in local Chromium: trousers front/side/back, shorts front/side/back, tracksuit front/side/back and complete kit, with the pattern and side panels on each; console clean. Typecheck, lint and build pass.
+
+## 2027-01-01 — Tracksuit trouser proportions
+
+- Root cause found: `point()` in `trousers.ts` passed `Math.max(y, crotchY)` to the leg profile, so every leg row below the crotch read the leg ring at crotch height. The thigh, knee, calf and ankle keys, the drape folds and the hem curve never applied; both legs were constant rings.
+- Trousers now read the leg profile at the real height of every row (`legProfile: 'full'`). The legs taper from thigh to ankle and separate below the crotch.
+- Pelvis narrowed: waist half width 0.500, hip bones 0.548, straight into the thighs (outer edge 0.500 at the crotch). No step below the pelvis. Thigh 0.250 radius, knee 0.200, calf 0.206, cuff top 0.146, hem 0.124.
+- Seat blend moved to the short rise below the hip bones (y -1.50 to -1.655) so the print stays clean over the hip.
+- Knee and cuff folds softened.
+- Trouser cloth: same polyester profile, quieter sheen (0.1) and higher environment light (0.46) so the print reads as bright as the shorts.
+- Shorts keep `legProfile: 'ring'`; `shorts.glb` is unchanged, so the shorts keep their current look.
+- Checked in local Chromium: trousers front, side and back at 120%, full tracksuit front at 100%; legs separate and tapered, no cracks, console clean. Typecheck, lint and build pass.

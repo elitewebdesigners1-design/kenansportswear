@@ -92,7 +92,7 @@ export const FABRIC = {
     sheenRoughness: 0.82,
     sheenColor: '#ffffff',
     clearcoat: 0,
-    envMapIntensity: 0.36,
+    envMapIntensity: 0.42,
   },
   knit: {
     roughness: 0.92,

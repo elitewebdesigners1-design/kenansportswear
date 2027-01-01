@@ -63,6 +63,9 @@ type TrouserFit = {
   hemY: number;
   blendStartY: number;
   bandTopY: number;
+  /* 'full' reads the leg profile at the real height of every row (thigh, knee,
+     calf, ankle keys apply). The shorts keep their current constant leg ring. */
+  legProfile: 'full' | 'ring';
   legCx: (y: number) => number;
   hip: (angle: number, y: number, target: THREE.Vector3) => THREE.Vector3;
   leg: (side: number, angle: number, y: number, target: THREE.Vector3) => THREE.Vector3;
@@ -94,7 +97,7 @@ function createTrouser(fit: TrouserFit) {
     /* Leg ring angle: 0 outer side, 90 deg front, 180 deg inner, 270 deg back.
        Both legs run the same way round as the hip, so the blend does not twist. */
     const angle = side > 0 ? Math.PI * (1 - 4 * ul) : -Math.PI * (1 - 4 * ul);
-    fit.leg(side, angle, Math.max(y, fit.crotchY), target);
+    fit.leg(side, angle, fit.legProfile === 'full' ? y : Math.max(y, fit.crotchY), target);
     target.y = y;
     if (y <= fit.crotchY) return target;
     const k = smooth((fit.blendStartY - y) / (fit.blendStartY - fit.crotchY));
@@ -253,68 +256,77 @@ function createTrouser(fit: TrouserFit) {
 
 /* ---------------- Tracksuit trousers ---------------- */
 
+/* Trouser proportions, tuned against the shorts: the pelvis is only a little
+   wider than the thighs, and the legs keep athletic volume from thigh to calf
+   before a gradual taper to the ankle cuff. */
 const PANTS = {
   waistTopY: -0.985,
   waistY: -1.1,
   crotchY: -1.655,
   hemY: -3.005,
-  blendStartY: -1.4,
+  /* The seat rolls into the legs over the short rise below the hip bones, so
+     the print stays clean over the hip and the crotch crease stays local. */
+  blendStartY: -1.5,
   bandTopY: -2.885,
 };
 
+/* Pelvis: waist 0.50 half width, hip bones 0.548, then straight into the thighs. */
 const P_RX: Key[] = [
-  [-1.1, 0.52],
-  [-1.24, 0.566],
-  [-1.4, 0.6],
-  [-1.54, 0.59],
-  [-1.655, 0.535],
+  [-1.1, 0.5],
+  [-1.24, 0.53],
+  [-1.42, 0.548],
+  [-1.56, 0.54],
+  [-1.655, 0.505],
 ];
 const P_RZ: Key[] = [
-  [-1.1, 0.242],
-  [-1.24, 0.28],
-  [-1.4, 0.308],
-  [-1.54, 0.3],
-  [-1.655, 0.28],
+  [-1.1, 0.235],
+  [-1.24, 0.268],
+  [-1.42, 0.288],
+  [-1.56, 0.282],
+  [-1.655, 0.268],
 ];
+/* Legs: thigh 0.25 radius at the crotch (outer edge 0.50, level with the pelvis),
+   knee 0.20, calf 0.206, ankle cuff 0.146. */
 const P_LEG_RX: Key[] = [
-  [-1.655, 0.262],
-  [-1.8, 0.252],
+  [-1.655, 0.25],
+  [-1.8, 0.246],
   [-2.0, 0.232],
-  [-2.2, 0.208],
-  [-2.34, 0.19],
-  [-2.5, 0.194],
-  [-2.68, 0.176],
-  [-2.82, 0.152],
-  [-2.885, 0.134],
-  [-3.005, 0.114],
+  [-2.2, 0.216],
+  [-2.34, 0.2],
+  [-2.5, 0.206],
+  [-2.68, 0.188],
+  [-2.82, 0.166],
+  [-2.885, 0.146],
+  [-3.005, 0.124],
 ];
 const P_LEG_RZ: Key[] = [
-  [-1.655, 0.248],
-  [-1.8, 0.24],
+  [-1.655, 0.238],
+  [-1.8, 0.234],
   [-2.0, 0.22],
-  [-2.2, 0.198],
-  [-2.34, 0.186],
-  [-2.5, 0.192],
-  [-2.68, 0.172],
-  [-2.82, 0.148],
-  [-2.885, 0.128],
-  [-3.005, 0.108],
+  [-2.2, 0.205],
+  [-2.34, 0.194],
+  [-2.5, 0.2],
+  [-2.68, 0.182],
+  [-2.82, 0.158],
+  [-2.885, 0.138],
+  [-3.005, 0.116],
 ];
 const P_LEG_CX: Key[] = [
-  [-1.655, 0.262],
-  [-1.8, 0.264],
-  [-2.0, 0.262],
+  [-1.655, 0.25],
+  [-1.8, 0.253],
+  [-2.0, 0.255],
   [-2.2, 0.256],
-  [-2.34, 0.252],
-  [-2.5, 0.254],
-  [-2.68, 0.25],
-  [-2.82, 0.246],
-  [-2.885, 0.244],
-  [-3.005, 0.242],
+  [-2.34, 0.256],
+  [-2.5, 0.258],
+  [-2.68, 0.256],
+  [-2.82, 0.254],
+  [-2.885, 0.252],
+  [-3.005, 0.25],
 ];
 
 const pantsFit: TrouserFit = {
   ...PANTS,
+  legProfile: 'full',
   legCx: (y) => curve(P_LEG_CX, y),
   hip: (angle, y, target) => {
     const rx = curve(P_RX, y);
@@ -340,11 +352,11 @@ const pantsFit: TrouserFit = {
     const folds =
       1 +
       knee *
-        (0.016 * Math.sin((y + 2.34) * 33 + 1.1 + side * 0.7 + 0.9 * Math.sin(angle * 2)) +
-          0.005 * Math.sin(angle * 3 + side)) +
-      knee * back * 0.012 * Math.sin((y + 2.34) * 44 + side * 0.9) +
-      cuffZone * (0.013 * Math.sin(angle * 5 + side * 0.8 + y * 5) + 0.006 * Math.sin(angle * 3 - 1.2)) +
-      0.003 * gauss(y + 2.52, 0.22) * Math.sin(angle * 2 + side);
+        (0.011 * Math.sin((y + 2.34) * 30 + 1.1 + side * 0.7 + 0.9 * Math.sin(angle * 2)) +
+          0.004 * Math.sin(angle * 3 + side)) +
+      knee * back * 0.008 * Math.sin((y + 2.34) * 40 + side * 0.9) +
+      cuffZone * (0.009 * Math.sin(angle * 5 + side * 0.8 + y * 5) + 0.004 * Math.sin(angle * 3 - 1.2)) +
+      0.002 * gauss(y + 2.52, 0.22) * Math.sin(angle * 2 + side);
     const x = q(Math.cos(angle), 0.92) * rx * folds;
     const z = q(Math.sin(angle), 0.94) * rz * folds;
     target.set(side * (cx + x), y, z);
@@ -421,6 +433,9 @@ const S_LEG_CX: Key[] = [
 
 const shortsFit: TrouserFit = {
   ...SHORTS,
+  /* Keep the shorts exactly as they render today: the leg ring stays at the
+     crotch cross-section over the whole leg. */
+  legProfile: 'ring',
   legCx: (y) => curve(S_LEG_CX, y),
   hip: (angle, y, target) => {
     const rx = curve(S_RX, y);

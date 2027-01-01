@@ -126,6 +126,9 @@ const CAMERA: Record<KitViewMode, { front: THREE.Vector3; side: THREE.Vector3; b
 /* Material presets from the shared textile system: matte cloth, never plastic. */
 const cloth = FABRIC.shorts;
 const jerseyCloth = FABRIC.jersey;
+/* Trouser cloth: same performance polyester, with a quieter sheen so the
+   print stays crisp on the long leg panels. */
+const pantsCloth = { ...FABRIC.tracksuit, sheen: 0.1, envMapIntensity: 0.46 };
 
 type AssetSet = GarmentAssets | null;
 
@@ -1299,7 +1302,7 @@ function Tracksuit({
       {/* Trousers: hip and full-length tapering legs */}
       <mesh geometry={hipGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
-          {...FABRIC.tracksuit}
+          {...pantsCloth}
           {...fabricMaps(pantsNormal, pantsRough, 0.34, weaveTexture, 0.0045)}
           map={pantsTexture}
           side={THREE.DoubleSide}
@@ -1308,7 +1311,7 @@ function Tracksuit({
       {legGeometry.map((geometry, index) => (
         <mesh key={`pants-leg-${index}`} geometry={geometry} castShadow receiveShadow>
           <meshPhysicalMaterial
-            {...FABRIC.tracksuit}
+            {...pantsCloth}
             {...fabricMaps(pantsNormal, pantsRough, 0.34, weaveTexture, 0.0045)}
             map={pantsTexture}
             side={THREE.DoubleSide}
