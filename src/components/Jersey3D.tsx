@@ -24,12 +24,14 @@ import {
   buildTorsoPatch,
   buildYoke,
   collarCurve,
+  createBandStitchTexture,
   createBodyTexture,
   createLabelTexture,
   createRibTexture,
   createWeaveTexture,
 } from '@/lib/garment';
 import {
+  PANTS_CLOTH,
   buildPantsCuff,
   buildPantsDrawstring,
   buildPantsHip,
@@ -1071,21 +1073,23 @@ function Tracksuit({
     [config.tracksuitBody, config.tracksuitPanel, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const pantsTexture = useMemo(() => {
-    const texture = createBodyTexture({ ...config, body: config.pantsBody }, false, false, {
+    /* Cloth-measure print: the pattern mirrors across the centre front and
+       keeps one physical scale from hip to cuff. Bands and pocket welts follow
+       the same map, and the construction stitching is painted on the cloth. */
+    return createBodyTexture({ ...config, body: config.pantsBody }, false, false, {
       color: config.pantsStripe,
       centers: [0.25, 0.75],
       halfWidth: 0.031,
       pockets: {
         color: config.pantsPocket,
         welts: [
-          [0.215, 0.026, 0.105, 0.126],
-          [0.785, 0.026, 0.895, 0.126],
+          [0.215, 0.024, 0.105, 0.117],
+          [0.785, 0.024, 0.895, 0.117],
         ],
       },
+      uMap: PANTS_CLOTH.uMap,
+      paint: PANTS_CLOTH.paint,
     });
-    /* Global cloth coordinates: keep the print at a realistic kit scale. */
-    texture.repeat.set(1, 1.08);
-    return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     config.pantsBody,
@@ -1096,8 +1100,10 @@ function Tracksuit({
     config.patternIntensity,
     config.patternScale,
   ]);
+  const bandStitch = useMemo(() => createBandStitchTexture(), []);
   useEffect(() => () => jacketTexture.dispose(), [jacketTexture]);
   useEffect(() => () => pantsTexture.dispose(), [pantsTexture]);
+  useEffect(() => () => bandStitch.dispose(), [bandStitch]);
 
   const weaveTexture = useBumpTexture(assets?.weave, 30, 36, () => createWeaveTexture(30, 36));
   const ribTexture = useBumpTexture(assets?.rib, 54, 2, () => createRibTexture(54, 2));
@@ -1325,6 +1331,7 @@ function Tracksuit({
         <meshPhysicalMaterial
           {...FABRIC.rib}
           color={config.pantsWaist}
+          map={bandStitch}
           bumpMap={ribTexture}
           bumpScale={0.014}
           side={THREE.DoubleSide}
@@ -1335,6 +1342,7 @@ function Tracksuit({
           <meshPhysicalMaterial
             {...FABRIC.rib}
             color={config.pantsCuff}
+            map={bandStitch}
             bumpMap={ribTexture}
             bumpScale={0.014}
             side={THREE.DoubleSide}

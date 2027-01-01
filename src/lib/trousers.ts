@@ -66,6 +66,19 @@ type TrouserFit = {
   /* 'full' reads the leg profile at the real height of every row (thigh, knee,
      calf, ankle keys apply). The shorts keep their current constant leg ring. */
   legProfile: 'full' | 'ring';
+  /* Shapes the hip-to-leg roll: the blend weight is k^blendShape(u). A larger
+     exponent near a u column keeps that column on the hip longer, so the front
+     and back rise stay full and the cloth tucks under at the crotch. */
+  blendShape?: (u: number) => number;
+  /* True when the cloth uses the cloth-measure UV map (trousers). The shorts
+     keep the linear garment u. */
+  clothUv?: boolean;
+  /* Rows across the hip grid (default 22, the shorts value). */
+  hipRows?: number;
+  /* True when leg grids sample their own ring over the full loop (trousers):
+     the closing column of a leg stops at that leg's inner seam instead of
+     reading the other leg. The shorts keep their current build. */
+  properLegRing?: boolean;
   legCx: (y: number) => number;
   hip: (angle: number, y: number, target: THREE.Vector3) => THREE.Vector3;
   leg: (side: number, angle: number, y: number, target: THREE.Vector3) => THREE.Vector3;
@@ -100,10 +113,46 @@ function createTrouser(fit: TrouserFit) {
     fit.leg(side, angle, fit.legProfile === 'full' ? y : Math.max(y, fit.crotchY), target);
     target.y = y;
     if (y <= fit.crotchY) return target;
-    const k = smooth((fit.blendStartY - y) / (fit.blendStartY - fit.crotchY));
-    if (k <= 0) return fit.hip(TAU * uu, y, target);
+    const kBase = smooth((fit.blendStartY - y) / (fit.blendStartY - fit.crotchY));
+    if (kBase <= 0) return fit.hip(TAU * uu, y, target);
     fit.hip(TAU * uu, y, tHip);
+    const k = fit.blendShape ? kBase ** fit.blendShape(uu) : kBase;
     return target.lerpVectors(tHip, target, k);
+  };
+
+  /* Cloth-measure print map. The texture u counts real cloth length around the
+     garment (one repeat per uvPeriod world units), measured from the centre
+     front in both directions, so the print mirrors across the centre front and
+     keeps one physical scale on the hip, the thighs, the knees and the cuffs. */
+  const uvPeriod = 2.75;
+  const UV_STEPS = 128;
+  const arcTables = new Map<number, Float64Array>();
+  const arcTable = (w: number) => {
+    const key = Math.round(w * 1e5);
+    let table = arcTables.get(key);
+    if (!table) {
+      table = new Float64Array(UV_STEPS + 1);
+      const a = new THREE.Vector3();
+      const b = new THREE.Vector3();
+      point(0, w, a);
+      for (let i = 1; i <= UV_STEPS; i += 1) {
+        point(i / UV_STEPS, w, b);
+        table[i] = table[i - 1] + a.distanceTo(b);
+        a.copy(b);
+      }
+      arcTables.set(key, table);
+    }
+    return table;
+  };
+  const arc = (u: number, w: number) => {
+    const table = arcTable(w);
+    const x = Math.min(1, Math.max(0, u)) * UV_STEPS;
+    const i = Math.min(UV_STEPS - 1, Math.floor(x));
+    return table[i] + (table[i + 1] - table[i]) * (x - i);
+  };
+  const texU = (u: number, w: number) => {
+    const uu = ((u % 1) + 1) % 1;
+    return arc(uu <= 0.5 ? uu : 1 - uu, w) / uvPeriod;
   };
 
   /* Direction away from the garment axis at a point, used to keep every
@@ -143,6 +192,61 @@ function createTrouser(fit: TrouserFit) {
     return target.normalize();
   };
 
+  /* Leg ring point and normal with an unambiguous leg: t runs 0..1 around one
+     leg (0 = inner seam, 0.5 = outer side, 1 = inner seam again). */
+  const legPoint = (side: number, t: number, w: number, target: THREE.Vector3) => {
+    const y = yOf(w);
+    const angle = side > 0 ? Math.PI * (1 - 2 * t) : -Math.PI * (1 - 2 * t);
+    fit.leg(side, angle, fit.legProfile === 'full' ? y : Math.max(y, fit.crotchY), target);
+    target.y = y;
+    return target;
+  };
+  const legNormal = (side: number, t: number, w: number, target: THREE.Vector3) => {
+    const dw = 2e-3;
+    const dt = 4e-4;
+    const t1 = Math.min(1, t + dt);
+    const t0 = Math.max(0, t - dt);
+    legPoint(side, t, w, tF);
+    legPoint(side, t1, Math.min(1, w + dw), tA);
+    legPoint(side, t1, Math.max(0, w - dw), tB);
+    tA.sub(tB);
+    legPoint(side, t1, w, tC);
+    legPoint(side, t0, w, tD);
+    tC.sub(tD);
+    target.crossVectors(tA, tC);
+    tRadial.set(tF.x - side * fit.legCx(tF.y), 0, tF.z);
+    if (target.lengthSq() > 1e-12 && tRadial.lengthSq() > 1e-12 && target.dot(tRadial) < 0) target.negate();
+    if (target.lengthSq() < 1e-12) target.copy(tRadial);
+    return target.normalize();
+  };
+
+  /* Normal along the crotch seam (w = wCrotch). The hip grid and the two leg
+     grids share it, so the seam shades as one welded surface. At the crotch
+     point, where the rise folds under, the normal is the average of its two
+     neighbours: a neutral downward normal instead of a sideways pinch. */
+  const sA = new THREE.Vector3();
+  const sB = new THREE.Vector3();
+  const sN = new THREE.Vector3();
+  const seamSmooth = (uu: number, target: THREE.Vector3) => {
+    const side = uu < 0.5 ? 1 : -1;
+    const t = side > 0 ? 2 * uu : 2 * uu - 1;
+    normal(uu, wCrotch, target);
+    legNormal(side, t, wCrotch, sN);
+    target.add(sN);
+    return target.lengthSq() > 1e-12 ? target.normalize() : target.set(0, -1, 0);
+  };
+  const seamNormal = (u: number, target: THREE.Vector3) => {
+    const uu = ((u % 1) + 1) % 1;
+    const near = Math.min(Math.abs(uu), Math.abs(uu - 0.5), Math.abs(1 - uu));
+    if (near < 1e-6) {
+      seamSmooth(uu + 1 / 96, sA);
+      seamSmooth(uu - 1 / 96, sB);
+      target.addVectors(sA, sB);
+      return target.lengthSq() > 1e-12 ? target.normalize() : target.set(0, -1, 0);
+    }
+    return seamSmooth(uu, target);
+  };
+
   const geometry = (
     u0: number,
     u1: number,
@@ -152,6 +256,8 @@ function createTrouser(fit: TrouserFit) {
     wSeg: number,
     offset = 0,
     localUv = false,
+    localV = false,
+    legSide = 0,
   ) => {
     const positions: number[] = [];
     const normals: number[] = [];
@@ -159,20 +265,47 @@ function createTrouser(fit: TrouserFit) {
     const p = new THREE.Vector3();
     const n = new THREE.Vector3();
 
+    const sample = (u: number, w: number, outP: THREE.Vector3, outN: THREE.Vector3) => {
+      if (legSide !== 0) {
+        const t = Math.min(1, Math.max(0, (u - u0) / (u1 - u0)));
+        legPoint(legSide, t, w, outP);
+        if (fit.properLegRing && Math.abs(w - wCrotch) < 1e-9) seamNormal(u, outN);
+        else legNormal(legSide, t, w, outN);
+      } else {
+        point(u, w, outP);
+        if (fit.properLegRing && Math.abs(w - wCrotch) < 1e-9) seamNormal(u, outN);
+        else normal(u, w, outN);
+      }
+    };
+
     /* Keep the triangle winding matched to the outward normals on this grid. */
-    point((u0 + u1) / 2, (w0 + w1) / 2, tF);
-    const flip = rawNormal((u0 + u1) / 2, (w0 + w1) / 2, tE).dot(radial((u0 + u1) / 2, (w0 + w1) / 2, tF)) < 0;
+    let flip: boolean;
+    if (legSide !== 0) {
+      const wm = (w0 + w1) / 2;
+      const um = u0 + (u1 - u0) * 0.25;
+      sample(um, wm, tA, tE);
+      sample(um + (u1 - u0) * 0.02, wm, tB, p);
+      sample(um, wm + (w1 - w0) * 0.02, tC, p);
+      tB.sub(tA);
+      tC.sub(tA);
+      p.crossVectors(tC, tB);
+      flip = p.dot(tE) < 0;
+    } else {
+      point((u0 + u1) / 2, (w0 + w1) / 2, tF);
+      flip = rawNormal((u0 + u1) / 2, (w0 + w1) / 2, tE).dot(radial((u0 + u1) / 2, (w0 + w1) / 2, tF)) < 0;
+    }
 
     for (let j = 0; j <= wSeg; j += 1) {
       const w = w0 + (w1 - w0) * (j / wSeg);
       for (let i = 0; i <= uSeg; i += 1) {
         const u = u0 + (u1 - u0) * (i / uSeg);
-        point(u, w, p);
-        normal(u, w, n);
+        sample(u, w, p, n);
         if (offset !== 0) p.addScaledVector(n, offset);
         positions.push(p.x, p.y, p.z);
         normals.push(n.x, n.y, n.z);
-        uvs.push(localUv ? i / uSeg : u, localUv ? j / wSeg : w);
+        const cu = localUv ? i / uSeg : fit.clothUv ? texU(u, w) : u;
+        const cv = localUv || localV ? j / wSeg : w;
+        uvs.push(cu, cv);
       }
     }
     const indices: number[] = [];
@@ -227,13 +360,14 @@ function createTrouser(fit: TrouserFit) {
     wOf,
     point,
     normal,
+    texU,
     wCrotch,
     wBand,
-    buildHip: () => geometry(0, 1, 0, wCrotch, 96, 22),
+    buildHip: () => geometry(0, 1, 0, wCrotch, 96, fit.hipRows ?? 22),
     buildLeg: (side: number) =>
-      geometry(side > 0 ? 0 : 0.5, side > 0 ? 0.5 : 1, wCrotch, wBand, 48, 56),
-    buildBand: (side: number, offset = 0.0035) =>
-      geometry(side > 0 ? 0 : 0.5, side > 0 ? 0.5 : 1, wBand, 1, 48, 5, offset),
+      geometry(side > 0 ? 0 : 0.5, side > 0 ? 0.5 : 1, wCrotch, wBand, 48, 56, 0, false, false, fit.properLegRing ? side : 0),
+    buildBand: (side: number, offset = 0.0035, bandV = false) =>
+      geometry(side > 0 ? 0 : 0.5, side > 0 ? 0.5 : 1, wBand, 1, 48, 5, offset, false, bandV, fit.properLegRing ? side : 0),
     waistband,
     /* Print area that follows the cloth, with 0..1 UV for the label texture. */
     patch: (u0: number, u1: number, y0: number, y1: number, offset = 0.0045) => {
@@ -331,6 +465,12 @@ const P_LEG_CX: Key[] = [
 const pantsFit: TrouserFit = {
   ...PANTS,
   legProfile: 'full',
+  clothUv: true,
+  hipRows: 26,
+  properLegRing: true,
+  /* The rise columns (u 0 and 0.5) stay on the hip longest and tuck under only
+     at the crotch; the side columns roll into the thighs over the full seat. */
+  blendShape: (u) => 1 + 1.5 * (1 + Math.cos(4 * Math.PI * u)),
   legCx: (y) => curve(P_LEG_CX, y),
   hip: (angle, y, target) => {
     const rx = curve(P_RX, y);
@@ -373,9 +513,95 @@ const pants = createTrouser(pantsFit);
 export const buildPantsHip = () => pants.buildHip();
 export const buildPantsWaistband = () => pants.waistband();
 export const buildPantsLeg = (side: number) => pants.buildLeg(side);
-export const buildPantsCuff = (side: number) => pants.buildBand(side, 0.004);
+export const buildPantsCuff = (side: number) => pants.buildBand(side, 0.004, true);
 export const buildPantsNumberPatch = (side: number) =>
   side > 0 ? pants.patch(0.158, 0.242, -1.86, -2.08) : pants.patch(0.758, 0.842, -1.86, -2.08);
+
+/* Twin-needle stitching and soft seam shading painted on the trouser cloth,
+   following the real construction: centre front rise, centre back rise, the
+   inner-leg inseams, a crotch bartack, and gentle contact shading where the
+   cloth meets the waistband, the ankle cuffs and the crotch. */
+function paintPantsConstruction(context: CanvasRenderingContext2D, size: number, light: boolean) {
+  const wCrotch = pants.wCrotch;
+  const wBand = pants.wBand;
+  const xAt = (u: number, w: number) => pants.texU(u, w) * size;
+  const yAt = (w: number) => (1 - w) * size;
+  const thread = light ? 'rgba(0,0,0,0.30)' : 'rgba(255,255,255,0.28)';
+  const groove = 'rgba(0,0,0,0.30)';
+
+  const line = (pts: [number, number][], color: string, width: number, dash: number[] = []) => {
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.lineCap = 'butt';
+    context.setLineDash(dash);
+    context.beginPath();
+    pts.forEach(([x, y], index) => (index === 0 ? context.moveTo(x, y) : context.lineTo(x, y)));
+    context.stroke();
+    context.setLineDash([]);
+  };
+
+  /* A seam: one soft groove and two rows of fine twin-needle stitches. */
+  const seam = (u: number, w0: number, w1: number) => {
+    const steps = 96;
+    const pts: [number, number][] = [];
+    for (let i = 0; i <= steps; i += 1) {
+      const w = w0 + (w1 - w0) * (i / steps);
+      pts.push([xAt(u, w), yAt(w)]);
+    }
+    /* The centre front column sits on the texture wrap edge: draw it on both
+       sides so the seam stays complete across the wrap. */
+    for (const dx of pts[0][0] < 8 ? [0, size] : [0]) {
+      const moved = pts.map(([x, y]) => [x + dx, y] as [number, number]);
+      line(moved, groove, 2.4);
+      for (const offset of [-5, 5]) {
+        line(moved.map(([x, y]) => [x + offset, y] as [number, number]), thread, 1.6, [9, 7]);
+      }
+    }
+  };
+
+  seam(0, 0, wCrotch);
+  seam(0.5, 0, wCrotch);
+  seam(0, wCrotch, 1);
+  seam(0.5, wCrotch, 1);
+
+  /* Bartack at the crotch point, where the rise seams meet the inseams. */
+  const yC = yAt(wCrotch);
+  for (const dx of [0, size]) {
+    line([[dx - 6, yC - 6], [dx + 6, yC + 6]], thread, 1.8);
+    line([[dx + 6, yC - 6], [dx - 6, yC + 6]], thread, 1.8);
+  }
+  const xB = xAt(0.5, wCrotch);
+  line([[xB - 6, yC - 6], [xB + 6, yC + 6]], thread, 1.8);
+  line([[xB + 6, yC - 6], [xB - 6, yC + 6]], thread, 1.8);
+
+  /* Soft contact shading (gentle ambient occlusion). */
+  const fade = (y0: number, y1: number, alpha: number) => {
+    const gradient = context.createLinearGradient(0, y0, 0, y1);
+    gradient.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    context.fillStyle = gradient;
+    context.fillRect(0, Math.min(y0, y1), size, Math.abs(y1 - y0));
+  };
+  fade(size, size - 46, 0.2);
+  fade(yAt(wBand), yAt(wBand) - 36, 0.16);
+  const glow = (x: number, y: number, radius: number, alpha: number) => {
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(0,0,0,${alpha})`);
+    gradient.addColorStop(1, 'rgba(0,0,0,0)');
+    context.fillStyle = gradient;
+    context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  };
+  glow(0, yC, 88, 0.22);
+  glow(size, yC, 88, 0.22);
+  glow(xB, yC, 64, 0.14);
+}
+
+/* Cloth-measure print map and construction paint handed to createBodyTexture
+   for the trouser cloth. Texture v equals garment w (waist 0, hem 1). */
+export const PANTS_CLOTH = {
+  uMap: (u: number, v: number) => pants.texU(u, v),
+  paint: paintPantsConstruction,
+};
 
 /* Two drawstring cords hang from the front of the waistband. */
 export function buildPantsDrawstring(sideSign: number) {

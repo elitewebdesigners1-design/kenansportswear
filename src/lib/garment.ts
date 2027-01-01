@@ -886,6 +886,14 @@ export type SideBands = {
   halfWidth: number;
   /* Welt pockets painted on the cloth: [u0, v0, u1, v1] in garment UV. */
   pockets?: { color: string; welts: [number, number, number, number][] };
+  /* Optional cloth-measure print map for tailored trousers. uMap(u, v) gives
+     the texture x (0..1) for garment u at texture v. With it the print is
+     mirrored about the centre front, so the pattern is symmetric across the
+     front, and the bands and welts follow the map. */
+  uMap?: (u: number, v: number) => number;
+  /* Optional construction paint (stitching, seam shade, contact shading),
+     called after the bands. light is true on light cloth. */
+  paint?: (context: CanvasRenderingContext2D, size: number, light: boolean) => void;
 };
 
 export function createBodyTexture(
@@ -899,10 +907,51 @@ export function createBodyTexture(
   canvas.height = SIZE;
   const context = canvas.getContext('2d');
   if (!context) throw new Error('Canvas 2D context is not available.');
+  const rgb = new THREE.Color(config.body);
+  const light = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b > 0.35;
+  const patternScale = config.patternScale ?? 1;
 
   context.fillStyle = config.body;
   context.fillRect(0, 0, SIZE, SIZE);
-  paintPattern(context, config.pattern, config.secondary, config.patternIntensity, config.patternScale ?? 1);
+
+  if (side?.uMap && config.pattern !== 'solid') {
+    /* Mirrored print for cloth mapped by real cloth length: one pattern cell
+       is centred on the centre front axis, so the shapes mirror exactly across
+       the front. For the triangle pattern the cell is also fitted to divide
+       the texture evenly in both directions, so the print never cuts at the
+       front or at the hem. */
+    const k = Math.max(0.5, Math.min(2, Number.isFinite(patternScale) ? patternScale : 1));
+    let scale = k;
+    let shift = 0;
+    if (config.pattern === 'geometric') {
+      const cells = Math.max(1, Math.round(SIZE / 2 / (84 * k)));
+      scale = SIZE / 2 / cells / 84;
+      shift = 42 * scale;
+    }
+    const source = document.createElement('canvas');
+    source.width = SIZE;
+    source.height = SIZE;
+    const sctx = source.getContext('2d');
+    if (sctx) {
+      sctx.fillStyle = config.body;
+      sctx.fillRect(0, 0, SIZE, SIZE);
+      paintPattern(sctx, config.pattern, config.secondary, config.patternIntensity, scale);
+      const mirror = document.createElement('canvas');
+      mirror.width = SIZE;
+      mirror.height = SIZE;
+      const mctx = mirror.getContext('2d');
+      if (mctx) {
+        mctx.translate(SIZE, 0);
+        mctx.scale(-1, 1);
+        mctx.drawImage(source, 0, 0);
+      }
+      const half = SIZE / 2;
+      context.drawImage(source, shift, 0, half, SIZE, 0, 0, half, SIZE);
+      context.drawImage(mirror, half - shift, 0, half, SIZE, half, 0, half, SIZE);
+    }
+  } else {
+    paintPattern(context, config.pattern, config.secondary, config.patternIntensity, patternScale);
+  }
 
   /* Side panels are part of the same cloth surface, painted into the texture
      instead of floating above it as a second mesh. This removes every overlap
@@ -915,31 +964,63 @@ export function createBodyTexture(
           [0.465, 0.535],
           [0.965, 1],
         ];
-    context.fillStyle = side ? side.color : config.sidePanel;
-    for (const [a, b] of bands) {
-      const x0 = Math.round(a * SIZE);
-      const x1 = Math.round(b * SIZE);
-      context.fillRect(x0, 0, x1 - x0, SIZE);
-    }
-    for (const [a, b] of bands) {
-      const x0 = Math.round(a * SIZE);
-      const x1 = Math.round(b * SIZE);
-      context.fillStyle = 'rgba(0,0,0,0.2)';
-      context.fillRect(x0 - 1, 0, 2, SIZE);
-      context.fillRect(x1 - 1, 0, 2, SIZE);
-      context.fillStyle = 'rgba(255,255,255,0.12)';
-      context.fillRect(x0 + 1, 0, 1, SIZE);
-      context.fillRect(x1 - 2, 0, 1, SIZE);
+    if (side?.uMap) {
+      /* Cloth-measure bands: every row follows the map, so the stripe stays on
+         the side seam and keeps its width from hip to cuff. */
+      const uMap = side.uMap;
+      const half = side.halfWidth * SIZE;
+      for (let pass = 0; pass < 2; pass += 1) {
+        for (const center of side.centers) {
+          context.fillStyle = side.color;
+          for (let py = 0; py < SIZE; py += 1) {
+            const v = 1 - (py + 0.5) / SIZE;
+            const x = uMap(center, v) * SIZE;
+            context.fillRect(x - half, py, half * 2, 1);
+          }
+          if (pass === 1) {
+            for (let py = 0; py < SIZE; py += 1) {
+              const v = 1 - (py + 0.5) / SIZE;
+              const x = Math.round(uMap(center, v) * SIZE);
+              const a = x - Math.round(half);
+              const b = x + Math.round(half);
+              context.fillStyle = 'rgba(0,0,0,0.2)';
+              context.fillRect(a - 1, py, 2, 1);
+              context.fillRect(b - 1, py, 2, 1);
+              context.fillStyle = 'rgba(255,255,255,0.12)';
+              context.fillRect(a + 1, py, 1, 1);
+              context.fillRect(b - 2, py, 1, 1);
+            }
+          }
+        }
+      }
+    } else {
+      context.fillStyle = side ? side.color : config.sidePanel;
+      for (const [a, b] of bands) {
+        const x0 = Math.round(a * SIZE);
+        const x1 = Math.round(b * SIZE);
+        context.fillRect(x0, 0, x1 - x0, SIZE);
+      }
+      for (const [a, b] of bands) {
+        const x0 = Math.round(a * SIZE);
+        const x1 = Math.round(b * SIZE);
+        context.fillStyle = 'rgba(0,0,0,0.2)';
+        context.fillRect(x0 - 1, 0, 2, SIZE);
+        context.fillRect(x1 - 1, 0, 2, SIZE);
+        context.fillStyle = 'rgba(255,255,255,0.12)';
+        context.fillRect(x0 + 1, 0, 1, SIZE);
+        context.fillRect(x1 - 2, 0, 1, SIZE);
+      }
     }
   }
 
   /* Welt pockets are part of the cloth too: a thin raised-look band with a
      darker stitch line, painted so no floating panel can peel off the cloth. */
   if (side?.pockets) {
+    const mapU = (u: number, v: number) => (side.uMap ? side.uMap(u, v) : u);
     for (const [u0, v0, u1, v1] of side.pockets.welts) {
-      const x0 = u0 * SIZE;
+      const x0 = mapU(u0, v0) * SIZE;
       const y0 = (1 - v0) * SIZE;
-      const x1 = u1 * SIZE;
+      const x1 = mapU(u1, v1) * SIZE;
       const y1 = (1 - v1) * SIZE;
       context.strokeStyle = 'rgba(0,0,0,0.22)';
       context.lineWidth = SIZE * 0.016;
@@ -958,20 +1039,19 @@ export function createBodyTexture(
   }
 
   /* Soft tonal shading so the flat textile does not read as plastic. */
+  const edge = side?.uMap ? 0.1 : 0.16;
   const shade = context.createLinearGradient(0, 0, SIZE, 0);
-  shade.addColorStop(0, 'rgba(0,0,0,0.16)');
+  shade.addColorStop(0, `rgba(0,0,0,${edge})`);
   shade.addColorStop(0.2, 'rgba(0,0,0,0)');
   shade.addColorStop(0.5, 'rgba(255,255,255,0.04)');
   shade.addColorStop(0.8, 'rgba(0,0,0,0)');
-  shade.addColorStop(1, 'rgba(0,0,0,0.16)');
+  shade.addColorStop(1, `rgba(0,0,0,${edge})`);
   context.fillStyle = shade;
   context.fillRect(0, 0, SIZE, SIZE);
 
   /* Hem stitching is part of the cloth: a soft fold shadow and two dashed
      topstitch lines. This replaces raised rings that looked like loose wires. */
   if (hem) {
-    const rgb = new THREE.Color(config.body);
-    const light = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b > 0.35;
     context.fillStyle = 'rgba(0,0,0,0.2)';
     context.fillRect(0, SIZE - 8, SIZE, 2);
     context.strokeStyle = light ? 'rgba(0,0,0,0.26)' : 'rgba(255,255,255,0.2)';
@@ -986,6 +1066,41 @@ export function createBodyTexture(
     context.setLineDash([]);
   }
 
+  side?.paint?.(context, SIZE, light);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.anisotropy = 8;
+  return texture;
+}
+
+/* Fine twin-needle topstitch for elastic bands (waistband, ankle cuffs).
+   A near-white base with subtle grey grooves and brighter dashes, used as a
+   colour map so the band colour shows through. The dash period divides both
+   half and full texture width, so it closes cleanly around every band. */
+export function createBandStitchTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('Canvas 2D context is not available.');
+  context.fillStyle = '#f4f4f4';
+  context.fillRect(0, 0, 1024, 64);
+  for (const y of [10, 54]) {
+    context.fillStyle = 'rgba(0,0,0,0.12)';
+    context.fillRect(0, y - 1, 1024, 2);
+  }
+  context.strokeStyle = '#ffffff';
+  context.lineWidth = 2;
+  context.setLineDash([16, 16]);
+  for (const y of [14, 50]) {
+    context.beginPath();
+    context.moveTo(0, y);
+    context.lineTo(1024, y);
+    context.stroke();
+  }
+  context.setLineDash([]);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.wrapS = THREE.RepeatWrapping;

@@ -283,3 +283,14 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Outer edge and crotch connection stay the same: pelvis 0.505, thigh outer 0.482 at -2.22, hem outer 0.386. No mesh intersections.
 - Shorts keep `legProfile: 'ring'`; `jersey.glb`, `shorts.glb` and `socks.glb` are unchanged.
 - Checked in local Chromium: trousers front and 3/4 at 120%. Console clean. Typecheck, lint and build pass.
+
+## 2027-01-01 — Trouser centre seam, UV map, stitching and crotch construction
+
+- Found and fixed a real mesh defect: the last column of each leg grid sampled the other leg's inner point (the u = 0.5 and u = 1 edges crossed the centre). That made thin quads across the gap and dark filling between the legs. Each leg grid now samples its own ring over the full loop (`properLegRing`), so both legs close cleanly at their own inseams. Right leg min x 0.000 (at the crotch row only), no surface crosses the gap.
+- Crotch construction: the rise columns (u 0 and 0.5) stay on the hip longest and tuck under at the crotch (`blendShape`), so the front and back rise keep their volume and the funnel is short. Hip grid rows 22 to 26 for the trousers.
+- Crotch seam normals: the hip grid's last row and the leg grids' first row now use one shared seam normal (average of the hip and leg normals; a neutral downward normal at the crotch point). Position, UV and normal deltas across the hip/leg seam are 0.
+- UV map by cloth length (`texU`, one repeat per 2.75 world units): the print keeps the same physical scale on hip, thighs, knees and cuffs, and mirrors across the centre front. Texture v equals garment w (repeat 1.08 removed).
+- Print symmetry: `createBodyTexture` mirrors the pattern about the centre front when a map is given; for the triangle pattern one cell is centred on the front axis and the cell size divides the texture evenly in both directions (no cut triangles at the front or at the hem). Bands and pocket welts follow the map, so the side stripe stays on the side seam and keeps its width down the leg.
+- Stitching: painted centre front rise, centre back rise, two inseams per leg and a crotch bartack with soft grooves and twin-needle dashed stitches; gentle contact shading at the waistband, the crotch and above the ankle cuffs. New band stitch map (`createBandStitchTexture`) on the trouser waistband and ankle cuffs; cuff band UVs span 0..1 across the band.
+- Shorts, jersey and jacket are untouched: `jersey.glb`, `shorts.glb` and `socks.glb` are the same files. Shared studio lighting unchanged.
+- Checked in local Chromium: trousers front at 120%, crotch close-up at 2.5x, side, back, full tracksuit front at 100%, complete kit front at 100%. Console clean. Typecheck, lint and build pass.
