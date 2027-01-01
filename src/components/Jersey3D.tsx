@@ -6,16 +6,6 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import {
   buildCuff,
   buildHemBand,
-  buildShortsHip,
-  buildShortsHipStripe,
-  buildShortsLeg,
-  buildShortsLegRing,
-  buildShortsLegSeam,
-  buildShortsLegStripe,
-  buildShortsLegTrim,
-  buildShortsNumberPatch,
-  buildShortsRingSeam,
-  buildShortsWaistband,
   buildSockCuff,
   buildSockFoot,
   buildSockFootBlock,
@@ -38,9 +28,20 @@ import {
   createLabelTexture,
   createRibTexture,
   createWeaveTexture,
-  shortsHipPoint,
-  shortsWaistPoint,
 } from '@/lib/garment';
+import {
+  buildPantsCuff,
+  buildPantsDrawstring,
+  buildPantsHip,
+  buildPantsLeg,
+  buildPantsNumberPatch,
+  buildPantsWaistband,
+  buildShortsHip,
+  buildShortsLeg,
+  buildShortsLegTrim,
+  buildShortsNumberPatch,
+  buildShortsWaistband,
+} from '@/lib/trousers';
 import {
   buildJacketArmholeSeam,
   buildJacketCollar,
@@ -56,19 +57,6 @@ import {
   buildJacketYokeSeam,
   buildJacketZip,
   buildJacketZipPull,
-  buildPantsCuff,
-  buildPantsDrawstring,
-  buildPantsHip,
-  buildPantsHipStripe,
-  buildPantsLeg,
-  buildPantsLegRing,
-  buildPantsLegSeam,
-  buildPantsNumberPatch,
-  buildPantsPocket,
-  buildPantsSideStripe,
-  buildPantsWaistband,
-  buildPantsWaistSeam,
-  buildPantsWaistStitch,
 } from '@/lib/tracksuit';
 import { FABRIC } from '@/lib/fabricMaterials';
 import { getFont, getKitStyle, type KitConfig, type KitViewMode, type ZoneKey } from '@/lib/studio';
@@ -701,7 +689,8 @@ function Jersey({
   );
 }
 
-/* Matching football shorts: gathered hip, elastic waistband, two flared legs with drape folds. */
+/* Tailored football shorts: one continuous hip-and-leg surface with a real
+   crotch, shaped leg openings, ribbed waistband and baked side panels. */
 function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
   const font = getFont(config.font);
   const geo = assets?.geometries;
@@ -715,45 +704,29 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
     () => [geo?.shorts_trim_left ?? buildShortsLegTrim(-1), geo?.shorts_trim_right ?? buildShortsLegTrim(1)],
     [geo],
   );
-  const hipStripeGeometry = useMemo(
-    () => [geo?.shorts_hip_stripe_a ?? buildShortsHipStripe(0), geo?.shorts_hip_stripe_b ?? buildShortsHipStripe(0.5)],
-    [geo],
-  );
-  const legStripeGeometry = useMemo(
-    () => [
-      geo?.shorts_leg_stripe_left ?? buildShortsLegStripe(-1),
-      geo?.shorts_leg_stripe_right ?? buildShortsLegStripe(1),
-    ],
-    [geo],
-  );
-  const stitchGeometry = useMemo(
-    () => [
-      geo?.shorts_waist_stitch ?? buildShortsRingSeam(shortsHipPoint, 0.016, 0.012, 0.004),
-      geo?.shorts_hem_stitch_left ?? buildShortsLegRing(-1, 0.936, 0.012, 0.004),
-      geo?.shorts_hem_stitch_right ?? buildShortsLegRing(1, 0.936, 0.012, 0.004),
-      geo?.shorts_hem_stitch_low_left ?? buildShortsLegRing(-1, 0.982, 0.013, 0.0034),
-      geo?.shorts_hem_stitch_low_right ?? buildShortsLegRing(1, 0.982, 0.013, 0.0034),
-    ],
-    [geo],
-  );
-  const seamGeometry = useMemo(
-    () => [
-      geo?.shorts_inseam_left ?? buildShortsLegSeam(-1, 0.5, 0.05, 0.93, 0.009, 0.0038),
-      geo?.shorts_outseam_right ?? buildShortsLegSeam(1, 0, 0.05, 0.93, 0.009, 0.0038),
-      geo?.shorts_waist_seam ?? buildShortsRingSeam(shortsWaistPoint, 0.86, 0.009, 0.0034),
-    ],
-    [geo],
-  );
   const numberGeometry = useMemo(() => geo?.shorts_number_patch ?? buildShortsNumberPatch(1), [geo]);
   const shortsTexture = useMemo(() => {
-    const texture = createBodyTexture({ ...config, body: config.shortsBody }, false);
-    /* Heavier pattern scale so the shorts read like the jersey, not a busy mini print. */
-    texture.repeat.set(1, 0.42);
+    const texture = createBodyTexture({ ...config, body: config.shortsBody }, false, false, {
+      color: config.shortsPanel,
+      centers: [0.25, 0.75],
+      halfWidth: 0.031,
+    });
+    /* Global cloth coordinates: keep the print at a realistic kit scale. */
+    texture.repeat.set(1, 0.59);
     return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.shortsBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale]);
+  }, [
+    config.shortsBody,
+    config.shortsPanel,
+    config.secondary,
+    config.pattern,
+    config.patternIntensity,
+    config.patternScale,
+  ]);
   const weaveTexture = useBumpTexture(assets?.weave, 30, 26, () => createWeaveTexture(30, 26));
   const ribTexture = useBumpTexture(assets?.rib, 46, 2, () => createRibTexture(46, 2));
+  const knitNormal = useTiledTexture(assets?.knitNormal, 26, 22);
+  const knitRough = useTiledTexture(assets?.knitRough, 26, 22);
   const numberTexture = useMemo(
     () =>
       config.shortsNumber
@@ -771,18 +744,14 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
   useEffect(() => () => shortsTexture.dispose(), [shortsTexture]);
   useEffect(() => () => numberTexture?.dispose(), [numberTexture]);
 
-  const seam = useMemo(() => seamThread(config.shortsBody), [config.shortsBody]);
-  const waistSeam = useMemo(() => seamThread(config.shortsWaist), [config.shortsWaist]);
-
   return (
     <group>
-      {/* Hip and legs in the kit pattern */}
+      {/* Hip and legs: one tailored cloth surface with a real crotch */}
       <mesh geometry={hipGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
           {...cloth}
+          {...fabricMaps(knitNormal, knitRough, 0.34, weaveTexture, 0.0045)}
           map={shortsTexture}
-          bumpMap={weaveTexture}
-          bumpScale={0.0045}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -790,9 +759,8 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
         <mesh key={`shorts-leg-${index}`} geometry={geometry} castShadow receiveShadow>
           <meshPhysicalMaterial
             {...cloth}
+            {...fabricMaps(knitNormal, knitRough, 0.34, weaveTexture, 0.0045)}
             map={shortsTexture}
-            bumpMap={weaveTexture}
-            bumpScale={0.0045}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -809,20 +777,7 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
         />
       </mesh>
 
-      {/* Side panels */}
-      {[...hipStripeGeometry, ...legStripeGeometry].map((geometry, index) => (
-        <mesh key={`shorts-stripe-${index}`} geometry={geometry} castShadow>
-          <meshPhysicalMaterial
-            {...cloth}
-            color={config.shortsPanel}
-            bumpMap={weaveTexture}
-            bumpScale={0.003}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-
-      {/* Hem trim */}
+      {/* Finished hem band on both leg openings */}
       {trimGeometry.map((geometry, index) => (
         <mesh key={`shorts-trim-${index}`} geometry={geometry} castShadow>
           <meshPhysicalMaterial
@@ -832,33 +787,6 @@ function Shorts({ config, assets }: { config: KitConfig; assets: AssetSet }) {
             bumpScale={0.006}
             side={THREE.DoubleSide}
           />
-        </mesh>
-      ))}
-
-      {/* Stitching: waist join and double hem stitch */}
-      {stitchGeometry.map((geometry, index) => (
-        <mesh key={`shorts-stitch-${index}`} geometry={geometry}>
-          <meshStandardMaterial color={seam} roughness={0.92} metalness={0} />
-        </mesh>
-      ))}
-
-      {/* Seams: inseams and waistband seam */}
-      {seamGeometry.map((geometry, index) => (
-        <mesh key={`shorts-seam-${index}`} geometry={geometry}>
-          <meshStandardMaterial color={index === 2 ? waistSeam : seam} roughness={0.92} metalness={0} />
-        </mesh>
-      ))}
-
-      {/* Inner leg caps so the open hems do not look hollow */}
-      {[-1, 1].map((side) => (
-        <mesh
-          key={`shorts-cap-${side}`}
-          position={[side * 0.36, -2.148, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-          scale={[1, 0.86, 1]}
-        >
-          <circleGeometry args={[0.332, 32]} />
-          <meshStandardMaterial color="#0c0d0f" roughness={0.95} side={THREE.DoubleSide} />
         </mesh>
       ))}
 
@@ -1116,36 +1044,10 @@ function Tracksuit({
     () => [geo?.pants_cuff_left ?? buildPantsCuff(-1), geo?.pants_cuff_right ?? buildPantsCuff(1)],
     [geo],
   );
-  const stripeGeometry = useMemo(
-    () => [
-      geo?.pants_hip_stripe_a ?? buildPantsHipStripe(0),
-      geo?.pants_hip_stripe_b ?? buildPantsHipStripe(0.5),
-      geo?.pants_stripe_left ?? buildPantsSideStripe(-1),
-      geo?.pants_stripe_right ?? buildPantsSideStripe(1),
-    ],
-    [geo],
-  );
-  const pantsPocketGeometry = useMemo(
-    () => [geo?.pants_pocket_left ?? buildPantsPocket(-1), geo?.pants_pocket_right ?? buildPantsPocket(1)],
-    [geo],
-  );
   const drawstringGeometry = useMemo(
     () => [
       geo?.pants_drawstring_left ?? buildPantsDrawstring(-1),
       geo?.pants_drawstring_right ?? buildPantsDrawstring(1),
-    ],
-    [geo],
-  );
-  const pantsSeams = useMemo(
-    () => [
-      geo?.pants_waist_stitch ?? buildPantsWaistStitch(),
-      geo?.pants_waist_seam ?? buildPantsWaistSeam(),
-      geo?.pants_leg_seam_in_left ?? buildPantsLegSeam(-1, 0.5, 0.04, 0.93, -0.008, 0.0038),
-      geo?.pants_leg_seam_out_right ?? buildPantsLegSeam(1, 0, 0.04, 0.93, -0.008, 0.0038),
-      geo?.pants_hem_stitch_left ?? buildPantsLegRing(-1, 0.932, -0.011, 0.004),
-      geo?.pants_hem_stitch_right ?? buildPantsLegRing(1, 0.932, -0.011, 0.004),
-      geo?.pants_knee_seam_left ?? buildPantsLegRing(-1, 0.5, -0.009, 0.0036),
-      geo?.pants_knee_seam_right ?? buildPantsLegRing(1, 0.5, -0.009, 0.0036),
     ],
     [geo],
   );
@@ -1163,11 +1065,31 @@ function Tracksuit({
     [config.tracksuitBody, config.tracksuitPanel, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const pantsTexture = useMemo(() => {
-    const texture = createBodyTexture({ ...config, body: config.pantsBody }, false);
-    texture.repeat.set(1, 0.9);
+    const texture = createBodyTexture({ ...config, body: config.pantsBody }, false, false, {
+      color: config.pantsStripe,
+      centers: [0.25, 0.75],
+      halfWidth: 0.031,
+      pockets: {
+        color: config.pantsPocket,
+        welts: [
+          [0.215, 0.026, 0.105, 0.126],
+          [0.785, 0.026, 0.895, 0.126],
+        ],
+      },
+    });
+    /* Global cloth coordinates: keep the print at a realistic kit scale. */
+    texture.repeat.set(1, 1.08);
     return texture;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [config.pantsBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale]);
+  }, [
+    config.pantsBody,
+    config.pantsPocket,
+    config.pantsStripe,
+    config.secondary,
+    config.pattern,
+    config.patternIntensity,
+    config.patternScale,
+  ]);
   useEffect(() => () => jacketTexture.dispose(), [jacketTexture]);
   useEffect(() => () => pantsTexture.dispose(), [pantsTexture]);
 
@@ -1175,8 +1097,8 @@ function Tracksuit({
   const ribTexture = useBumpTexture(assets?.rib, 54, 2, () => createRibTexture(54, 2));
   const jacketNormal = useTiledTexture(assets?.knitNormal, 34, 22);
   const jacketRough = useTiledTexture(assets?.knitRough, 34, 22);
-  const pantsNormal = useTiledTexture(assets?.knitNormal, 18, 16);
-  const pantsRough = useTiledTexture(assets?.knitRough, 18, 16);
+  const pantsNormal = useTiledTexture(assets?.knitNormal, 18, 20);
+  const pantsRough = useTiledTexture(assets?.knitRough, 18, 20);
 
   const logoTexture = useMemo(() => {
     if (!config.logo) return null;
@@ -1257,8 +1179,6 @@ function Tracksuit({
 
   const seam = useMemo(() => seamThread(config.tracksuitBody), [config.tracksuitBody]);
   const sleeveSeam = useMemo(() => seamThread(config.tracksuitSleeves), [config.tracksuitSleeves]);
-  const pantsSeam = useMemo(() => seamThread(config.pantsBody), [config.pantsBody]);
-  const waistSeam = useMemo(() => seamThread(config.pantsWaist), [config.pantsWaist]);
 
   return (
     <group>
@@ -1380,7 +1300,7 @@ function Tracksuit({
       <mesh geometry={hipGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
           {...FABRIC.tracksuit}
-          {...fabricMaps(pantsNormal, pantsRough, 0.5, weaveTexture, 0.0045)}
+          {...fabricMaps(pantsNormal, pantsRough, 0.34, weaveTexture, 0.0045)}
           map={pantsTexture}
           side={THREE.DoubleSide}
         />
@@ -1389,7 +1309,7 @@ function Tracksuit({
         <mesh key={`pants-leg-${index}`} geometry={geometry} castShadow receiveShadow>
           <meshPhysicalMaterial
             {...FABRIC.tracksuit}
-            {...fabricMaps(pantsNormal, pantsRough, 0.5, weaveTexture, 0.0045)}
+            {...fabricMaps(pantsNormal, pantsRough, 0.34, weaveTexture, 0.0045)}
             map={pantsTexture}
             side={THREE.DoubleSide}
           />
@@ -1415,50 +1335,11 @@ function Tracksuit({
           />
         </mesh>
       ))}
-      {stripeGeometry.map((geometry, index) => (
-        <mesh key={`pants-stripe-${index}`} geometry={geometry} castShadow>
-          <meshPhysicalMaterial
-            {...FABRIC.tracksuit}
-            color={config.pantsStripe}
-            bumpMap={weaveTexture}
-            bumpScale={0.003}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-      {pantsPocketGeometry.map((geometry, index) => (
-        <mesh key={`pants-pocket-${index}`} geometry={geometry}>
-          <meshPhysicalMaterial
-            {...FABRIC.rib}
-            color={config.pantsPocket}
-            bumpMap={ribTexture}
-            bumpScale={0.008}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
       {drawstringGeometry.map((geometry, index) => (
         <mesh key={`pants-string-${index}`} geometry={geometry} castShadow>
           <meshPhysicalMaterial {...FABRIC.rib} color={config.pantsWaist} bumpMap={ribTexture} bumpScale={0.006} />
         </mesh>
       ))}
-      {pantsSeams.map((geometry, index) => (
-        <mesh key={`pants-seam-${index}`} geometry={geometry}>
-          <meshStandardMaterial color={index < 2 ? waistSeam : pantsSeam} roughness={0.92} metalness={0} />
-        </mesh>
-      ))}
-      {/* Inner leg openings so the ankle hems do not look hollow */}
-      {[-1, 1].map((side) => (
-        <mesh
-          key={`pants-cap-${side}`}
-          position={[side * 0.305, -2.955, 0]}
-          rotation={[-Math.PI / 2, 0, 0]}
-        >
-          <circleGeometry args={[0.178, 32]} />
-          <meshStandardMaterial color="#0c0d0f" roughness={0.95} side={THREE.DoubleSide} />
-        </mesh>
-      ))}
-
       {/* Trouser prints: thigh logo and leg number */}
       {config.logo && <Print texture={logoTexture} geometry={thighLogoPatch} opacity={0.96} />}
       {config.shortsNumber && (

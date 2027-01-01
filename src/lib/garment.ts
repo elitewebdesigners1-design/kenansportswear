@@ -709,27 +709,10 @@ function paintPattern(
 }
 
 /* =====================================================================
-   MATCHING SHORTS AND SOCKS
-   The kit sits in one scene: the jersey hem ends at y -1.06, the shorts
-   waistband sits behind it, and the socks stand below the shorts legs.
+   SOCKS
+   The socks stand below the shorts legs: the jersey hem ends at y -1.06,
+   the shorts hem at y -2.16 and the sock tops start just under it.
    ===================================================================== */
-
-const SHORTS = {
-  bandY: -1.015,
-  waistY: -1.1,
-  waistRx: 0.555,
-  waistRz: 0.265,
-  bandRx: 0.55,
-  bandRz: 0.26,
-  hipY: -1.64,
-  hipRx: 0.648,
-  hipRz: 0.33,
-  legTopY: -1.4,
-  hemY: -2.16,
-  legRx: 0.35,
-  legRz: 0.295,
-  legX: 0.3,
-};
 
 function kitTube(points: THREE.Vector3[], closed: boolean, radius: number, segments = 120) {
   return new THREE.TubeGeometry(
@@ -739,131 +722,6 @@ function kitTube(points: THREE.Vector3[], closed: boolean, radius: number, segme
     6,
     closed,
   );
-}
-
-/* Hip: elastic gathers under the waistband and a fuller seat at the back. */
-export function shortsHipPoint(u: number, v: number, target: THREE.Vector3) {
-  const angle = u * TAU;
-  const k = smoothstep(v);
-  const y = SHORTS.waistY + (SHORTS.hipY - SHORTS.waistY) * v;
-  const gather =
-    1 + (0.013 * Math.sin(angle * 16) + 0.007 * Math.sin(angle * 7 + 1.3)) * Math.pow(1 - v, 2.2);
-  const rx =
-    (SHORTS.waistRx + (SHORTS.hipRx - SHORTS.waistRx) * k + 0.026 * Math.sin(Math.PI * v) * (1 - v)) * gather;
-  const rz = (SHORTS.waistRz + (SHORTS.hipRz - SHORTS.waistRz) * k) * gather;
-  const back = Math.max(0, -Math.sin(angle));
-  target.set(sq(Math.cos(angle), 0.84) * rx, y, sq(Math.sin(angle), 0.84) * rz * (1 + 0.045 * back * k));
-  return target;
-}
-
-/* Elastic waistband: rounded and slightly proud of the body. v 0 top to 1 bottom. */
-export function shortsWaistPoint(u: number, v: number, target: THREE.Vector3) {
-  const angle = u * TAU;
-  const y = SHORTS.bandY + (SHORTS.waistY - SHORTS.bandY) * v;
-  const swell = 1 + 0.032 * Math.sin(Math.PI * Math.min(1, v * 1.08));
-  const rx = (SHORTS.bandRx + (SHORTS.waistRx - SHORTS.bandRx) * v) * swell;
-  const rz = (SHORTS.bandRz + (SHORTS.waistRz - SHORTS.bandRz) * v) * swell;
-  target.set(sq(Math.cos(angle), 0.84) * rx, y, sq(Math.sin(angle), 0.84) * rz);
-  return target;
-}
-
-/* One leg: slight flare to the hem with soft drape folds. */
-export function shortsLegPoint(side: number, u: number, v: number, target: THREE.Vector3) {
-  const angle = u * TAU;
-  const y = SHORTS.legTopY + (SHORTS.hemY - SHORTS.legTopY) * v;
-  const cx = side * (SHORTS.legX + 0.06 * v);
-  const drape = Math.sin(Math.PI * Math.min(1, v * 0.92));
-  const fold = 1 + (0.018 * Math.sin(angle * 3 + side * 0.8) + 0.011 * Math.sin(angle * 5 - 1.1)) * drape;
-  const rx = SHORTS.legRx * (1 - 0.045 * v) * fold;
-  const rz = SHORTS.legRz * (1 - 0.03 * v) * fold;
-  target.set(cx + sq(Math.cos(angle), 0.88) * rx, y, sq(Math.sin(angle), 0.88) * rz);
-  return target;
-}
-
-export const buildShortsHip = () => buildGrid(shortsHipPoint, 128, 28, 0, 1, 0, 1);
-
-/* v runs downward on shorts, so buildGrid offsets use negative values to go outward. */
-export const buildShortsWaistband = () => buildGrid(shortsWaistPoint, 96, 8, 0, 1, 0, 1, -0.005);
-
-export const buildShortsLeg = (side: number) =>
-  buildGrid((u, v, target) => shortsLegPoint(side, u, v, target), 64, 32, 0, 1, 0, 1);
-
-/* Hem trim band at the bottom of each leg. */
-export const buildShortsLegTrim = (side: number) =>
-  buildGrid((u, v, target) => shortsLegPoint(side, u, 0.948 + v * 0.052, target), 64, 4, 0, 1, 0, 1, -0.007);
-
-/* Side panels: a stripe down the hip and the outside of each leg. */
-export const buildShortsHipStripe = (uCenter: number) =>
-  buildGrid(shortsHipPoint, 8, 24, uCenter - 0.029, uCenter + 0.029, 0.015, 1, -0.005);
-
-export const buildShortsLegStripe = (side: number) => {
-  const center = side > 0 ? 0 : 0.5;
-  return buildGrid(
-    (u, v, target) => shortsLegPoint(side, center + u, v, target),
-    6,
-    28,
-    -0.029,
-    0.029,
-    0,
-    0.948,
-    -0.006,
-  );
-};
-
-/* Seam line that follows the inner or outer side of one leg. */
-export function buildShortsLegSeam(
-  side: number,
-  uCenter: number,
-  v0 = 0.02,
-  v1 = 0.95,
-  offset = 0.008,
-  radius = 0.0042,
-) {
-  const points: THREE.Vector3[] = [];
-  for (let i = 0; i <= 30; i += 1) {
-    const v = v0 + ((v1 - v0) * i) / 30;
-    const p = shortsLegPoint(side, uCenter, v, new THREE.Vector3());
-    const cx = side * (SHORTS.legX + 0.06 * v);
-    const out = new THREE.Vector3(p.x - cx, 0, p.z);
-    if (out.lengthSq() > 1e-6) out.normalize();
-    points.push(p.addScaledVector(out, offset));
-  }
-  return kitTube(points, false, radius, 80);
-}
-
-/* Ring seam around one leg (hem stitch). */
-export function buildShortsLegRing(side: number, v: number, offset = 0.009, radius = 0.0045) {
-  const points: THREE.Vector3[] = [];
-  for (let i = 0; i < 72; i += 1) {
-    const u = i / 72;
-    const p = shortsLegPoint(side, u, v, new THREE.Vector3());
-    const cx = side * (SHORTS.legX + 0.06 * v);
-    const out = new THREE.Vector3(p.x - cx, 0, p.z).normalize();
-    points.push(p.addScaledVector(out, offset));
-  }
-  return kitTube(points, true, radius, 120);
-}
-
-export function buildShortsRingSeam(
-  point: (u: number, v: number, target: THREE.Vector3) => void,
-  v: number,
-  offset = 0.009,
-  radius = 0.005,
-  u0 = 0,
-  u1 = 1,
-) {
-  const points: THREE.Vector3[] = [];
-  const closed = Math.abs(u1 - u0 - 1) < 1e-6;
-  const count = closed ? 96 : 48;
-  for (let i = 0; i < (closed ? count : count + 1); i += 1) {
-    const u = u0 + ((u1 - u0) * i) / count;
-    const p = new THREE.Vector3();
-    point(u, v, p);
-    const out = new THREE.Vector3(p.x, 0, p.z);
-    if (out.lengthSq() > 1e-6) out.normalize();
-    points.push(p.addScaledVector(out, offset));
-  }
-  return kitTube(points, closed, radius, closed ? 160 : 80);
 }
 
 /* ---------------- Socks: calf, ankle, heel, foot, sole and toe ---------------- */
@@ -1022,22 +880,20 @@ export function buildSockToeSeam(side: number, offset = 0.004) {
   return kitTube(points, true, 0.003, 90);
 }
 
-/* Small front patch for the shorts number. */
-export const buildShortsNumberPatch = (side: number) => {
-  const center = 0.25;
-  return buildGrid(
-    (u, v, target) => shortsLegPoint(side, u, v, target),
-    10,
-    10,
-    center + 0.085,
-    center - 0.085,
-    0.3,
-    0.74,
-    -0.0065,
-  );
+export type SideBands = {
+  color: string;
+  centers: number[];
+  halfWidth: number;
+  /* Welt pockets painted on the cloth: [u0, v0, u1, v1] in garment UV. */
+  pockets?: { color: string; welts: [number, number, number, number][] };
 };
 
-export function createBodyTexture(config: KitConfig, hem = true, sideBands = false): THREE.CanvasTexture {
+export function createBodyTexture(
+  config: KitConfig,
+  hem = true,
+  sideBands = false,
+  side?: SideBands,
+): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -1051,13 +907,15 @@ export function createBodyTexture(config: KitConfig, hem = true, sideBands = fal
   /* Side panels are part of the same cloth surface, painted into the texture
      instead of floating above it as a second mesh. This removes every overlap
      edge and prevents the raised, cracked strip look at the sides. */
-  if (sideBands) {
-    const bands: [number, number][] = [
-      [0, 0.035],
-      [0.465, 0.535],
-      [0.965, 1],
-    ];
-    context.fillStyle = config.sidePanel;
+  if (side || sideBands) {
+    const bands: [number, number][] = side
+      ? side.centers.map((center) => [center - side.halfWidth, center + side.halfWidth] as [number, number])
+      : [
+          [0, 0.035],
+          [0.465, 0.535],
+          [0.965, 1],
+        ];
+    context.fillStyle = side ? side.color : config.sidePanel;
     for (const [a, b] of bands) {
       const x0 = Math.round(a * SIZE);
       const x1 = Math.round(b * SIZE);
@@ -1072,6 +930,30 @@ export function createBodyTexture(config: KitConfig, hem = true, sideBands = fal
       context.fillStyle = 'rgba(255,255,255,0.12)';
       context.fillRect(x0 + 1, 0, 1, SIZE);
       context.fillRect(x1 - 2, 0, 1, SIZE);
+    }
+  }
+
+  /* Welt pockets are part of the cloth too: a thin raised-look band with a
+     darker stitch line, painted so no floating panel can peel off the cloth. */
+  if (side?.pockets) {
+    for (const [u0, v0, u1, v1] of side.pockets.welts) {
+      const x0 = u0 * SIZE;
+      const y0 = (1 - v0) * SIZE;
+      const x1 = u1 * SIZE;
+      const y1 = (1 - v1) * SIZE;
+      context.strokeStyle = 'rgba(0,0,0,0.22)';
+      context.lineWidth = SIZE * 0.016;
+      context.lineCap = 'round';
+      context.beginPath();
+      context.moveTo(x0, y0);
+      context.lineTo(x1, y1);
+      context.stroke();
+      context.strokeStyle = side.pockets.color;
+      context.lineWidth = SIZE * 0.011;
+      context.beginPath();
+      context.moveTo(x0, y0);
+      context.lineTo(x1, y1);
+      context.stroke();
     }
   }
 

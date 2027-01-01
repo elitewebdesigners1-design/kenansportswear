@@ -241,3 +241,16 @@ VITE_PREVIEW_QR_BASE_URL=         # actual preview deployment URL
 - Print patches now use the torso grid density so they follow the curve without clipping.
 - Regenerated `jersey.glb` (25 meshes) and `tracksuit.glb` (46 meshes); jersey no longer ships side panel, side stitch or hem ring meshes.
 - Checked in local Chromium (552 wide): front, back and side views in solid and geometric pattern, tracksuit side view, console clean. Typecheck, lint and build pass.
+
+## 2027-01-01 — Trousers and shorts reconstructed
+
+- New `src/lib/trousers.ts`: one analytic pair-of-pants surface shared by the shorts and the trousers. The hip ellipse blends into two leg rings toward the crotch, so the seat rolls into the thighs with a real crotch, inner-leg seam and back rise instead of two tubes pushed into a skirt. The hip grid and the leg grids sample the same function, so their shared edge has identical positions and normals: no cracks and no seam.
+- Both legs run round the same way as the hip (the left leg is mirrored with matching winding). Normals are checked against the radial direction and the triangle winding follows, so both legs face outward.
+- Trousers: full length from the waistband (y -0.985) to the ankle cuffs (y -3.005): gathered waist, seat, crotch at -1.655, thigh, knee, calf and taper to a ribbed ankle cuff. Soft folds at the waist, knee, behind the knee and above the cuff.
+- Shorts: relaxed fit, hip rx 0.602, crotch at -1.645, two flared legs with a growing inner gap, slightly curved hems and ribbed hem trim bands.
+- Waistbands are separate rounded ribbed bands grown from the garment waist ring, slightly proud of the cloth.
+- Side panels, stripes and pocket welts are painted in the cloth texture (garment UV) instead of floating meshes.
+- UVs use garment coordinates (u around, w waist to hem), so the pattern keeps one scale over hip and legs.
+- Removed the old shorts builders from `garment.ts` and the old trouser builders from `tracksuit.ts`; export updated (shorts 7 meshes, tracksuit 30).
+- Cloth sheen reduced for shorts and trousers (0.2, envMapIntensity 0.32) and normal scale 0.34.
+- Checked in local Chromium: trousers front/side/back, shorts front/side/back, tracksuit front/side/back and complete kit, with the pattern and side panels on each; console clean. Typecheck, lint and build pass.

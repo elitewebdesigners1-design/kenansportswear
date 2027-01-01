@@ -99,16 +99,7 @@ for (const [sideSuffix, side] of [
 ]) {
   add(shorts, `shorts_leg_${sideSuffix}`, g.buildShortsLeg(side));
   add(shorts, `shorts_trim_${sideSuffix}`, g.buildShortsLegTrim(side));
-  add(shorts, `shorts_leg_stripe_${sideSuffix}`, g.buildShortsLegStripe(side));
-  add(shorts, `shorts_inseam_${sideSuffix}`, g.buildShortsLegSeam(side, 0.5, 0.05, 0.93, 0.009, 0.0038));
-  add(shorts, `shorts_outseam_${sideSuffix}`, g.buildShortsLegSeam(side, 0, 0.05, 0.93, 0.009, 0.0038));
-  add(shorts, `shorts_hem_stitch_${sideSuffix}`, g.buildShortsLegRing(side, 0.936, 0.012, 0.004));
-  add(shorts, `shorts_hem_stitch_low_${sideSuffix}`, g.buildShortsLegRing(side, 0.982, 0.013, 0.0034));
 }
-add(shorts, 'shorts_hip_stripe_a', g.buildShortsHipStripe(0));
-add(shorts, 'shorts_hip_stripe_b', g.buildShortsHipStripe(0.5));
-add(shorts, 'shorts_waist_stitch', g.buildShortsRingSeam(g.shortsHipPoint, 0.016, 0.012, 0.004));
-add(shorts, 'shorts_waist_seam', g.buildShortsRingSeam(g.shortsWaistPoint, 0.86, 0.009, 0.0034));
 add(shorts, 'shorts_number_patch', g.buildShortsNumberPatch(1));
 
 /* ---------------- Tracksuit: jacket + full-length trousers ---------------- */
@@ -137,25 +128,14 @@ for (const [sideSuffix, side] of [
 }
 add(tracksuit, 'pants_hip', g.buildPantsHip());
 add(tracksuit, 'pants_waistband', g.buildPantsWaistband());
-add(tracksuit, 'pants_hip_stripe_a', g.buildPantsHipStripe(0));
-add(tracksuit, 'pants_hip_stripe_b', g.buildPantsHipStripe(0.5));
-add(tracksuit, 'pants_waist_stitch', g.buildPantsWaistStitch());
-add(tracksuit, 'pants_waist_seam', g.buildPantsWaistSeam());
 add(tracksuit, 'pants_drawstring_left', g.buildPantsDrawstring(-1));
 add(tracksuit, 'pants_drawstring_right', g.buildPantsDrawstring(1));
-add(tracksuit, 'pants_pocket_left', g.buildPantsPocket(-1));
-add(tracksuit, 'pants_pocket_right', g.buildPantsPocket(1));
 for (const [sideSuffix, side] of [
   ['left', -1],
   ['right', 1],
 ]) {
   add(tracksuit, `pants_leg_${sideSuffix}`, g.buildPantsLeg(side));
   add(tracksuit, `pants_cuff_${sideSuffix}`, g.buildPantsCuff(side));
-  add(tracksuit, `pants_stripe_${sideSuffix}`, g.buildPantsSideStripe(side));
-  add(tracksuit, `pants_leg_seam_in_${sideSuffix}`, g.buildPantsLegSeam(side, 0.5, 0.04, 0.93, -0.008, 0.0038));
-  add(tracksuit, `pants_leg_seam_out_${sideSuffix}`, g.buildPantsLegSeam(side, 0, 0.04, 0.93, -0.008, 0.0038));
-  add(tracksuit, `pants_knee_seam_${sideSuffix}`, g.buildPantsLegRing(side, 0.5, -0.009, 0.0036));
-  add(tracksuit, `pants_hem_stitch_${sideSuffix}`, g.buildPantsLegRing(side, 0.932, -0.011, 0.004));
 }
 add(tracksuit, 'pants_number_patch', g.buildPantsNumberPatch(1));
 
