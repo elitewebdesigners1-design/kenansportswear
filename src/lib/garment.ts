@@ -14,12 +14,15 @@ type ProfileKey = { t: number; y: number; rx: number; rz: number };
 
 const TORSO_PROFILE: ProfileKey[] = [
   { t: 0, y: -1.06, rx: 0.585, rz: 0.27 },
-  { t: 0.16, y: -0.88, rx: 0.598, rz: 0.282 },
-  { t: 0.44, y: -0.34, rx: 0.625, rz: 0.305 },
-  { t: 0.66, y: 0.16, rx: 0.678, rz: 0.33 },
-  { t: 0.84, y: 0.56, rx: 0.752, rz: 0.335 },
-  { t: 0.95, y: 0.79, rx: 0.818, rz: 0.322 },
-  { t: 1, y: 0.9, rx: 0.8, rz: 0.292 },
+  { t: 0.14, y: -0.9, rx: 0.6, rz: 0.285 },
+  { t: 0.32, y: -0.56, rx: 0.617, rz: 0.3 },
+  { t: 0.5, y: -0.2, rx: 0.645, rz: 0.315 },
+  { t: 0.68, y: 0.18, rx: 0.692, rz: 0.328 },
+  { t: 0.84, y: 0.52, rx: 0.75, rz: 0.332 },
+  { t: 0.92, y: 0.7, rx: 0.782, rz: 0.325 },
+  /* Rounded shoulder cap: the side rolls over into the shoulder line. */
+  { t: 0.965, y: 0.82, rx: 0.72, rz: 0.305 },
+  { t: 1, y: 0.9, rx: 0.52, rz: 0.27 },
 ];
 
 /* Clamped so values outside 0..1 do not blow up. */
@@ -29,17 +32,35 @@ const smoothstep = (x: number) => {
 };
 const superPower = 0.78;
 
+/* Smooth cubic profile through the keys. Catmull-Rom tangents keep the slope
+   continuous at each key, so the cloth has no flat rings or shading bands. */
+function profileValue(key: 'y' | 'rx' | 'rz', i: number, t: number) {
+  const p1 = TORSO_PROFILE[i];
+  const p2 = TORSO_PROFILE[i + 1];
+  const p0 = TORSO_PROFILE[Math.max(0, i - 1)];
+  const p3 = TORSO_PROFILE[Math.min(TORSO_PROFILE.length - 1, i + 2)];
+  const h = p2.t - p1.t;
+  const u = (t - p1.t) / h;
+  const m1 = ((p2[key] - p0[key]) / Math.max(1e-6, p2.t - p0.t)) * h;
+  const m2 = ((p3[key] - p1[key]) / Math.max(1e-6, p3.t - p1.t)) * h;
+  const u2 = u * u;
+  const u3 = u2 * u;
+  return (
+    (2 * u3 - 3 * u2 + 1) * p1[key] +
+    (u3 - 2 * u2 + u) * m1 +
+    (-2 * u3 + 3 * u2) * p2[key] +
+    (u3 - u2) * m2
+  );
+}
+
 function profileAt(v: number) {
   const t = Math.min(1, Math.max(0, v));
-  for (let i = 1; i < TORSO_PROFILE.length; i += 1) {
-    const a = TORSO_PROFILE[i - 1];
-    const b = TORSO_PROFILE[i];
-    if (t <= b.t) {
-      const k = smoothstep((t - a.t) / (b.t - a.t));
+  for (let i = 0; i < TORSO_PROFILE.length - 1; i += 1) {
+    if (t <= TORSO_PROFILE[i + 1].t) {
       return {
-        y: a.y + (b.y - a.y) * k,
-        rx: a.rx + (b.rx - a.rx) * k,
-        rz: a.rz + (b.rz - a.rz) * k,
+        y: profileValue('y', i, t),
+        rx: profileValue('rx', i, t),
+        rz: profileValue('rz', i, t),
       };
     }
   }
@@ -58,8 +79,8 @@ export function torsoPoint(u: number, v: number, target: THREE.Vector3) {
   /* Natural drape folds: soft ripples that gather toward the hem and the sides. */
   const hemFold = smoothstep((0.44 - v) / 0.44);
   const drape =
-    (Math.sin(angle * 6 + v * 11) * 0.0105 + Math.sin(angle * 3 - v * 16 + 0.7) * 0.0065) * hemFold;
-  const ripple = drape + Math.sin(Math.PI * Math.min(1, Math.max(0, v))) * 0.0045 * Math.sin(angle * 5 + v * 7);
+    (Math.sin(angle * 6 + v * 11) * 0.007 + Math.sin(angle * 3 - v * 16 + 0.7) * 0.004) * hemFold;
+  const ripple = drape + Math.sin(Math.PI * Math.min(1, Math.max(0, v))) * 0.003 * Math.sin(angle * 5 + v * 7);
   x += Math.cos(angle) * ripple;
   z += Math.sin(angle) * ripple * 1.15;
   target.set(x, y, z);
@@ -79,8 +100,8 @@ export function yokePoint(u: number, s: number, target: THREE.Vector3) {
   const crown = Math.sin(Math.PI * s);
   target.set(
     outer.x + (innerX - outer.x) * k,
-    outer.y + (innerY - outer.y) * k + crown * 0.05 * (1 - 0.45 * front),
-    outer.z + (innerZ - outer.z) * k + crown * 0.022 * Math.sign(Math.sin(angle)),
+    outer.y + (innerY - outer.y) * k + crown * 0.016 * (1 - 0.35 * front),
+    outer.z + (innerZ - outer.z) * k + crown * 0.006 * Math.sign(Math.sin(angle)),
   );
   return target;
 }
@@ -105,10 +126,10 @@ export function collarCurve(): THREE.CatmullRomCurve3 {
 
 /* ---------------- Sleeves ---------------- */
 
-const sleeveStart = (side: number) => new THREE.Vector3(side * 0.6, 0.7, 0);
-const sleeveControl = (side: number) => new THREE.Vector3(side * 0.99, 0.44, 0.02);
+const sleeveStart = (side: number) => new THREE.Vector3(side * 0.56, 0.63, 0);
+const sleeveControl = (side: number) => new THREE.Vector3(side * 0.97, 0.4, 0.02);
 const sleeveEnd = (side: number, long: boolean) =>
-  long ? new THREE.Vector3(side * 1.18, -0.66, 0.02) : new THREE.Vector3(side * 1.09, -0.14, 0.02);
+  long ? new THREE.Vector3(side * 1.16, -0.66, 0.02) : new THREE.Vector3(side * 1.09, -0.16, 0.02);
 
 function bezier(side: number, long: boolean, s: number) {
   const a = sleeveStart(side);
@@ -136,7 +157,7 @@ function sleeveTangent(side: number, long: boolean, s: number) {
 
 function sleeveRadius(long: boolean, s: number) {
   /* Short sleeves keep a fuller opening. Long sleeves taper to the wrist. */
-  return 0.238 - (long ? 0.112 : 0.04) * s;
+  return 0.232 - (long ? 0.108 : 0.04) * s;
 }
 
 export function sleevePoint(
@@ -193,9 +214,15 @@ export function buildGrid(
       const u = u0 + (u1 - u0) * (i / uSeg);
       point(u, v, p);
       point(u + eps, v, pu);
-      point(u, v + eps, pv);
       du.subVectors(pu, p).normalize();
-      dv.subVectors(pv, p).normalize();
+      /* Use a one-sided difference at the top edge so normals stay valid there. */
+      if (v >= 1 - eps) {
+        point(u, v - eps, pv);
+        dv.subVectors(p, pv).normalize();
+      } else {
+        point(u, v + eps, pv);
+        dv.subVectors(pv, p).normalize();
+      }
       n.crossVectors(dv, du).normalize();
       if (!Number.isFinite(n.x) || n.lengthSq() < 0.5) n.copy(p).normalize();
       if (offset !== 0) p.addScaledVector(n, offset);
@@ -263,8 +290,9 @@ export function buildSleeveCap(side: number, long: boolean) {
   const positions: number[] = [];
   const normals: number[] = [];
   const uvs: number[] = [];
-  const center = bezier(side, long, 1);
-  const tangent = sleeveTangent(side, long, 1);
+  const s = 0.968;
+  const center = bezier(side, long, s);
+  const tangent = sleeveTangent(side, long, s);
   const p = new THREE.Vector3();
 
   positions.push(center.x, center.y, center.z);
@@ -272,7 +300,7 @@ export function buildSleeveCap(side: number, long: boolean) {
   uvs.push(0.5, 0.5);
 
   for (let i = 0; i <= segments; i += 1) {
-    sleevePoint(side, long, 1, (i / segments) * TAU, p);
+    sleevePoint(side, long, s, (i / segments) * TAU, p);
     positions.push(p.x, p.y, p.z);
     normals.push(tangent.x, tangent.y, tangent.z);
     uvs.push(i / segments, 0);
@@ -291,7 +319,7 @@ export function buildSleeveCap(side: number, long: boolean) {
 
 /* Hem band and stitching lines. All of them follow the garment surface. */
 export const buildHemBand = () =>
-  buildGrid(torsoPoint, 128, 5, 0, 1, 0, 0.034, 0.006);
+  buildGrid(torsoPoint, 128, 5, 0, 1, 0, 0.034, 0.0025);
 
 function torsoOutward(u: number, v: number, offset: number) {
   const p = torsoPoint(u, v, new THREE.Vector3());
@@ -299,7 +327,7 @@ function torsoOutward(u: number, v: number, offset: number) {
   return p.addScaledVector(out, offset);
 }
 
-export function buildTorsoRingSeam(v: number, offset = 0.008, radius = 0.0042) {
+export function buildTorsoRingSeam(v: number, offset = 0.003, radius = 0.0026) {
   const points: THREE.Vector3[] = [];
   for (let i = 0; i < 128; i += 1) points.push(torsoOutward(i / 128, v, offset));
   return new THREE.TubeGeometry(
@@ -311,7 +339,7 @@ export function buildTorsoRingSeam(v: number, offset = 0.008, radius = 0.0042) {
   );
 }
 
-export function buildTorsoVerticalSeam(u: number, v0 = 0.03, v1 = 0.985, offset = 0.008, radius = 0.004) {
+export function buildTorsoVerticalSeam(u: number, v0 = 0.03, v1 = 0.985, offset = 0.003, radius = 0.0022) {
   const points: THREE.Vector3[] = [];
   for (let i = 0; i <= 40; i += 1) {
     points.push(torsoOutward(u, v0 + ((v1 - v0) * i) / 40, offset));
@@ -325,7 +353,7 @@ export function buildTorsoVerticalSeam(u: number, v0 = 0.03, v1 = 0.985, offset 
   );
 }
 
-export function buildYokeSeam(offset = 0.009, radius = 0.0055) {
+export function buildYokeSeam(offset = 0.004, radius = 0.0028) {
   const points: THREE.Vector3[] = [];
   for (let i = 0; i < 128; i += 1) {
     const p = yokePoint(i / 128, 0.06, new THREE.Vector3());
@@ -341,13 +369,13 @@ export function buildYokeSeam(offset = 0.009, radius = 0.0055) {
   );
 }
 
-export function buildSleeveSeamRing(side: number, long: boolean, s: number, radius = 0.0042) {
+export function buildSleeveSeamRing(side: number, long: boolean, s: number, radius = 0.0024) {
   const points: THREE.Vector3[] = [];
   const center = bezier(side, long, s);
   for (let i = 0; i < 48; i += 1) {
     const p = sleevePoint(side, long, s, (i / 48) * TAU, new THREE.Vector3());
     const out = p.clone().sub(center).normalize();
-    points.push(p.addScaledVector(out, 0.006));
+    points.push(p.addScaledVector(out, 0.003));
   }
   return new THREE.TubeGeometry(
     new THREE.CatmullRomCurve3(points, true, 'centripetal'),
@@ -358,9 +386,21 @@ export function buildSleeveSeamRing(side: number, long: boolean, s: number, radi
   );
 }
 
-/* Curved print area that follows the garment surface. */
+/* Curved print area that follows the garment surface closely enough that the
+   patch never dips into the cloth between grid points. */
 export function buildTorsoPatch(u0: number, u1: number, v0: number, v1: number) {
-  return buildGrid(torsoPoint, 24, 16, u0, u1, v0, v1, 0.006);
+  const uSpan = Math.abs(u1 - u0);
+  const vSpan = Math.abs(v1 - v0);
+  return buildGrid(
+    torsoPoint,
+    Math.max(8, Math.ceil(uSpan * 128)),
+    Math.max(6, Math.ceil(vSpan * 84)),
+    u0,
+    u1,
+    v0,
+    v1,
+    0.0045,
+  );
 }
 
 export function buildSleevePatch(side: number, long: boolean) {
@@ -997,7 +1037,7 @@ export const buildShortsNumberPatch = (side: number) => {
   );
 };
 
-export function createBodyTexture(config: KitConfig, hem = true): THREE.CanvasTexture {
+export function createBodyTexture(config: KitConfig, hem = true, sideBands = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = SIZE;
   canvas.height = SIZE;
@@ -1007,6 +1047,33 @@ export function createBodyTexture(config: KitConfig, hem = true): THREE.CanvasTe
   context.fillStyle = config.body;
   context.fillRect(0, 0, SIZE, SIZE);
   paintPattern(context, config.pattern, config.secondary, config.patternIntensity, config.patternScale ?? 1);
+
+  /* Side panels are part of the same cloth surface, painted into the texture
+     instead of floating above it as a second mesh. This removes every overlap
+     edge and prevents the raised, cracked strip look at the sides. */
+  if (sideBands) {
+    const bands: [number, number][] = [
+      [0, 0.035],
+      [0.465, 0.535],
+      [0.965, 1],
+    ];
+    context.fillStyle = config.sidePanel;
+    for (const [a, b] of bands) {
+      const x0 = Math.round(a * SIZE);
+      const x1 = Math.round(b * SIZE);
+      context.fillRect(x0, 0, x1 - x0, SIZE);
+    }
+    for (const [a, b] of bands) {
+      const x0 = Math.round(a * SIZE);
+      const x1 = Math.round(b * SIZE);
+      context.fillStyle = 'rgba(0,0,0,0.2)';
+      context.fillRect(x0 - 1, 0, 2, SIZE);
+      context.fillRect(x1 - 1, 0, 2, SIZE);
+      context.fillStyle = 'rgba(255,255,255,0.12)';
+      context.fillRect(x0 + 1, 0, 1, SIZE);
+      context.fillRect(x1 - 2, 0, 1, SIZE);
+    }
+  }
 
   /* Soft tonal shading so the flat textile does not read as plastic. */
   const shade = context.createLinearGradient(0, 0, SIZE, 0);
@@ -1018,12 +1085,23 @@ export function createBodyTexture(config: KitConfig, hem = true): THREE.CanvasTe
   context.fillStyle = shade;
   context.fillRect(0, 0, SIZE, SIZE);
 
-  /* Hem stitching and a soft edge line at the bottom of the garment. */
+  /* Hem stitching is part of the cloth: a soft fold shadow and two dashed
+     topstitch lines. This replaces raised rings that looked like loose wires. */
   if (hem) {
-    context.fillStyle = 'rgba(0,0,0,0.24)';
-    context.fillRect(0, SIZE - 9, SIZE, 2);
-    context.fillStyle = 'rgba(255,255,255,0.12)';
-    context.fillRect(0, SIZE - 22, SIZE, 1);
+    const rgb = new THREE.Color(config.body);
+    const light = 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b > 0.35;
+    context.fillStyle = 'rgba(0,0,0,0.2)';
+    context.fillRect(0, SIZE - 8, SIZE, 2);
+    context.strokeStyle = light ? 'rgba(0,0,0,0.26)' : 'rgba(255,255,255,0.2)';
+    context.lineWidth = 2;
+    context.setLineDash([11, 7]);
+    for (const y of [SIZE - 17, SIZE - 31]) {
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(SIZE, y);
+      context.stroke();
+    }
+    context.setLineDash([]);
   }
 
   const texture = new THREE.CanvasTexture(canvas);

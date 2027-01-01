@@ -25,10 +25,7 @@ import {
   buildSockSole,
   buildSockStripe,
   buildSockToeSeam,
-  buildSidePanel,
   buildSleeveSeamRing,
-  buildTorsoRingSeam,
-  buildTorsoVerticalSeam,
   buildYokeSeam,
   buildSleeve,
   buildSleeveCap,
@@ -52,8 +49,6 @@ import {
   buildJacketHemBand,
   buildJacketPocket,
   buildJacketRingSeam,
-  buildJacketSidePanel,
-  buildJacketSideSeam,
   buildJacketSleeve,
   buildJacketSleeveCap,
   buildJacketTorso,
@@ -167,6 +162,40 @@ function useBumpTexture(
   return texture;
 }
 
+/* Clone a fabric map with its own repeat so normal and roughness maps follow
+   the real cloth scale on every garment part. */
+function useTiledTexture(source: THREE.Texture | undefined, repeatX: number, repeatY: number) {
+  const texture = useMemo(() => {
+    if (!source) return null;
+    const clone = source.clone();
+    clone.wrapS = THREE.RepeatWrapping;
+    clone.wrapT = THREE.RepeatWrapping;
+    clone.repeat.set(repeatX, repeatY);
+    clone.needsUpdate = true;
+    return clone;
+  }, [source, repeatX, repeatY]);
+  useEffect(() => () => texture?.dispose(), [texture]);
+  return texture;
+}
+
+/* Real normal and roughness maps when they exist, with a subtle bump fallback. */
+function fabricMaps(
+  normal: THREE.Texture | null,
+  roughness: THREE.Texture | null,
+  strength: number,
+  bump: THREE.Texture,
+  bumpScale: number,
+) {
+  if (normal) {
+    return {
+      normalMap: normal,
+      normalScale: new THREE.Vector2(strength, strength),
+      ...(roughness ? { roughnessMap: roughness } : {}),
+    };
+  }
+  return { bumpMap: bump, bumpScale };
+}
+
 function StudioEnvironment() {
   const { gl, scene } = useThree();
   useEffect(() => {
@@ -185,8 +214,8 @@ function StudioEnvironment() {
 function seamThread(hex: string) {
   const color = new THREE.Color(hex);
   const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-  if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.16);
-  else color.multiplyScalar(0.66);
+  if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.085);
+  else color.multiplyScalar(0.74);
   return color;
 }
 const FRONT_U = 0.25;
@@ -324,8 +353,8 @@ function Print({
         transparent
         opacity={opacity}
         depthWrite={false}
-        roughness={0.62}
-        metalness={0.02}
+        roughness={0.72}
+        metalness={0}
         polygonOffset
         polygonOffsetFactor={-2}
         side={THREE.DoubleSide}
@@ -347,9 +376,6 @@ function Jersey({
 
   const torsoGeometry = useMemo(() => geo?.jersey_torso ?? buildTorso(), [geo]);
   const yokeGeometry = useMemo(() => geo?.jersey_yoke ?? buildYoke(), [geo]);
-  const sideLeftGeometry = useMemo(() => geo?.jersey_side_left ?? buildSidePanel(0, 0.035), [geo]);
-  const sideRightGeometry = useMemo(() => geo?.jersey_side_right ?? buildSidePanel(0.465, 0.535), [geo]);
-  const sideSeamGeometry = useMemo(() => geo?.jersey_side_seam ?? buildSidePanel(0.965, 1), [geo]);
   const sleeveGeometry = useMemo(
     () => [
       geo?.[`jersey_sleeve_${sleeveKey}_left`] ?? buildSleeve(-1, long),
@@ -372,49 +398,41 @@ function Jersey({
     [geo, long, sleeveKey],
   );
   const collarGeometry = useMemo(
-    () => geo?.jersey_collar ?? new THREE.TubeGeometry(collarCurve(), 120, 0.028, 10, true),
+    () => geo?.jersey_collar ?? new THREE.TubeGeometry(collarCurve(), 120, 0.021, 12, true),
     [geo],
   );
 
   /* Manufactured details: hem band, hem stitch, shoulder seam, side seams, armhole and cuff seams. */
   const hemBandGeometry = useMemo(() => geo?.jersey_hem_band ?? buildHemBand(), [geo]);
-  const hemStitchGeometry = useMemo(
-    () => geo?.jersey_hem_stitch_low ?? buildTorsoRingSeam(0.044, 0.009, 0.006),
-    [geo],
-  );
-  const hemStitchUpperGeometry = useMemo(
-    () => geo?.jersey_hem_stitch_upper ?? buildTorsoRingSeam(0.062, 0.0085, 0.0045),
-    [geo],
-  );
   const yokeSeamGeometry = useMemo(() => geo?.jersey_yoke_seam ?? buildYokeSeam(), [geo]);
-  const sideStitchGeometry = useMemo(
-    () => [
-      geo?.jersey_side_stitch_left ?? buildTorsoVerticalSeam(0, 0.03, 0.985, 0.008, 0.005),
-      geo?.jersey_side_stitch_right ?? buildTorsoVerticalSeam(0.5, 0.03, 0.985, 0.008, 0.005),
-    ],
-    [geo],
-  );
   const armholeSeamGeometry = useMemo(
     () => [
-      geo?.[`jersey_armhole_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.18, 0.005),
-      geo?.[`jersey_armhole_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.18, 0.005),
+      geo?.[`jersey_armhole_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.18, 0.0024),
+      geo?.[`jersey_armhole_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.18, 0.0024),
     ],
     [geo, long, sleeveKey],
   );
   const cuffSeamGeometry = useMemo(
     () => [
-      geo?.[`jersey_cuff_seam_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.895, 0.005),
-      geo?.[`jersey_cuff_seam_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.895, 0.005),
+      geo?.[`jersey_cuff_seam_${sleeveKey}_left`] ?? buildSleeveSeamRing(-1, long, 0.895, 0.002),
+      geo?.[`jersey_cuff_seam_${sleeveKey}_right`] ?? buildSleeveSeamRing(1, long, 0.895, 0.002),
     ],
     [geo, long, sleeveKey],
   );
 
   const bodyTexture = useMemo(
-    () => createBodyTexture(config),
+    () => createBodyTexture(config, true, true),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.body, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
+    [config.body, config.sidePanel, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const weaveTexture = useBumpTexture(assets?.weave, 26, 34, () => createWeaveTexture());
+  const knitNormal = useTiledTexture(assets?.knitNormal, 36, 21);
+  const knitRough = useTiledTexture(assets?.knitRough, 36, 21);
+  const sleeveNormal = useTiledTexture(assets?.knitNormal, 16, 17);
+  const sleeveRough = useTiledTexture(assets?.knitRough, 16, 17);
+  const ribCuffNormal = useTiledTexture(assets?.ribNormal, 8, 1);
+  const ribCollarNormal = useTiledTexture(assets?.ribNormal, 16, 1);
+  const ribRough = useTiledTexture(assets?.knitRough, 8, 1);
 
   useEffect(() => () => bodyTexture.dispose(), [bodyTexture]);
 
@@ -486,11 +504,10 @@ function Jersey({
   const seamTone = (hex: string) => {
     const color = new THREE.Color(hex);
     const luminance = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-    if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.16);
-    else color.multiplyScalar(0.66);
+    if (luminance < 0.2) color.lerp(new THREE.Color('#ffffff'), 0.085);
+    else color.multiplyScalar(0.74);
     return color;
   };
-  const bodySeam = useMemo(() => seamTone(config.body), [config.body]);
   const sleeveSeam = useMemo(() => seamTone(config.sleeves), [config.sleeves]);
   const yokeSeamColor = useMemo(() => { const c = new THREE.Color(config.shoulders); const lum = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b; return lum > 0.35 ? seamTone(config.body) : seamTone(config.shoulders); }, [config.shoulders, config.body]);
 
@@ -523,16 +540,23 @@ function Jersey({
   );
   const sleeveLogoGeometry = useMemo(() => buildSleevePatch(-1, long), [long]);
 
-  const bodyHighlight = activeZone === 'body' ? 0.07 : 0;
+  const bodyHighlight = activeZone === 'body' || activeZone === 'sidePanel' ? 0.06 : 0;
   const sleeveHighlight = activeZone === 'sleeves' ? 0.07 : 0;
   const collarHighlight = activeZone === 'collar' ? 0.07 : 0;
   const shoulderHighlight = activeZone === 'shoulders' ? 0.07 : 0;
-  const sideHighlight = activeZone === 'sidePanel' ? 0.07 : 0;
 
   const pick = (zone: ZoneKey) => (event: ThreeEvent<MouseEvent>) => {
     if (!onZoneSelect) return;
     event.stopPropagation();
     onZoneSelect(zone);
+  };
+  /* Side panels are part of the torso cloth, so read the tapped UV position. */
+  const pickTorso = (event: ThreeEvent<MouseEvent>) => {
+    if (!onZoneSelect) return;
+    event.stopPropagation();
+    const u = event.uv?.x ?? 0.25;
+    const inBand = u <= 0.035 || u >= 0.965 || (u >= 0.465 && u <= 0.535);
+    onZoneSelect(inBand ? 'sidePanel' : 'body');
   };
   const hover = onZoneSelect
     ? {
@@ -548,13 +572,12 @@ function Jersey({
 
   return (
     <group position={[0, 0.02, 0]}>
-      {/* Torso — lofted body with volume, flatter front and back panels */}
-      <mesh geometry={torsoGeometry} castShadow receiveShadow onClick={pick('body')} {...hover}>
+      {/* Torso — one continuous lofted body. Side panels and patterns are part of the cloth texture. */}
+      <mesh geometry={torsoGeometry} castShadow receiveShadow onClick={pickTorso} {...hover}>
         <meshPhysicalMaterial
           {...jerseyCloth}
+          {...fabricMaps(knitNormal, knitRough, 0.5, weaveTexture, 0.0035)}
           map={bodyTexture}
-          bumpMap={weaveTexture}
-          bumpScale={0.005}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={bodyHighlight}
@@ -565,64 +588,28 @@ function Jersey({
       <mesh geometry={yokeGeometry} castShadow receiveShadow onClick={pick('shoulders')} {...hover}>
         <meshPhysicalMaterial
           {...jerseyCloth}
+          {...fabricMaps(knitNormal, knitRough, 0.45, weaveTexture, 0.003)}
           color={config.shoulders}
-          bumpMap={weaveTexture}
-          bumpScale={0.004}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={shoulderHighlight}
         />
       </mesh>
 
-      {/* Side panels */}
-      {[sideLeftGeometry, sideRightGeometry, sideSeamGeometry].map((geometry, index) => (
-        <mesh
-          key={`side-${index}`}
-          geometry={geometry}
-          castShadow
-          onClick={pick('sidePanel')}
-          {...hover}
-        >
-          <meshPhysicalMaterial
-            {...jerseyCloth}
-            color={config.sidePanel}
-            bumpMap={weaveTexture}
-            bumpScale={0.004}
-            side={THREE.DoubleSide}
-            emissive="#ffffff"
-            emissiveIntensity={sideHighlight}
-          />
-        </mesh>
-      ))}
-
       {/* Hem band and hem stitch */}
       <mesh geometry={hemBandGeometry} castShadow receiveShadow onClick={pick('body')} {...hover}>
         <meshPhysicalMaterial
           {...jerseyCloth}
+          {...fabricMaps(knitNormal, knitRough, 0.45, weaveTexture, 0.003)}
           color={config.body}
-          bumpMap={weaveTexture}
-          bumpScale={0.004}
           side={THREE.DoubleSide}
         />
-      </mesh>
-      <mesh geometry={hemStitchGeometry}>
-        <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
-      </mesh>
-      <mesh geometry={hemStitchUpperGeometry}>
-        <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
       </mesh>
 
       {/* Shoulder seam where the yoke meets the body */}
       <mesh geometry={yokeSeamGeometry}>
         <meshStandardMaterial color={yokeSeamColor} roughness={0.92} metalness={0} />
       </mesh>
-
-      {/* Side seams */}
-      {sideStitchGeometry.map((geometry, index) => (
-        <mesh key={`side-seam-${index}`} geometry={geometry}>
-          <meshStandardMaterial color={bodySeam} roughness={0.92} metalness={0} />
-        </mesh>
-      ))}
 
       {/* Sleeves, cuff bands and inner cuff caps */}
       {sleeveGeometry.map((geometry, index) => (
@@ -636,9 +623,8 @@ function Jersey({
         >
           <meshPhysicalMaterial
             {...jerseyCloth}
+            {...fabricMaps(sleeveNormal, sleeveRough, 0.5, weaveTexture, 0.0035)}
             color={config.sleeves}
-            bumpMap={weaveTexture}
-            bumpScale={0.004}
             side={THREE.DoubleSide}
             emissive="#ffffff"
             emissiveIntensity={sleeveHighlight}
@@ -649,9 +635,8 @@ function Jersey({
         <mesh key={`cuff-${index}`} geometry={geometry} castShadow onClick={pick('collar')} {...hover}>
           <meshPhysicalMaterial
             {...jerseyCloth}
+            {...fabricMaps(ribCuffNormal, ribRough, 0.55, weaveTexture, 0.003)}
             color={config.collar}
-            bumpMap={weaveTexture}
-            bumpScale={0.0035}
             side={THREE.DoubleSide}
             emissive="#ffffff"
             emissiveIntensity={collarHighlight}
@@ -684,13 +669,12 @@ function Jersey({
         <meshStandardMaterial color="#14171b" roughness={0.95} side={THREE.DoubleSide} />
       </mesh>
 
-      {/* Collar band */}
+      {/* Collar band — ribbed knit, slightly raised around the neckline */}
       <mesh geometry={collarGeometry} castShadow onClick={pick('collar')} {...hover}>
         <meshPhysicalMaterial
           {...jerseyCloth}
+          {...fabricMaps(ribCollarNormal, ribRough, 0.55, weaveTexture, 0.003)}
           color={config.collar}
-          bumpMap={weaveTexture}
-          bumpScale={0.004}
           side={THREE.DoubleSide}
           emissive="#ffffff"
           emissiveIntensity={collarHighlight}
@@ -1078,14 +1062,6 @@ function Tracksuit({
 
   const torsoGeometry = useMemo(() => geo?.jacket_torso ?? buildJacketTorso(), [geo]);
   const yokeGeometry = useMemo(() => geo?.jacket_yoke ?? buildJacketYoke(), [geo]);
-  const sideGeometry = useMemo(
-    () => [
-      geo?.jacket_side_left ?? buildJacketSidePanel(0, 0.035),
-      geo?.jacket_side_right ?? buildJacketSidePanel(0.465, 0.535),
-      geo?.jacket_side_seam ?? buildJacketSidePanel(0.965, 1),
-    ],
-    [geo],
-  );
   const sleeveGeometry = useMemo(
     () => [
       geo?.jacket_sleeve_left ?? buildJacketSleeve(-1, true),
@@ -1114,11 +1090,9 @@ function Tracksuit({
   const hemGeometry = useMemo(() => geo?.jacket_hem_band ?? buildJacketHemBand(), [geo]);
   const jacketSeams = useMemo(
     () => [
-      geo?.jacket_hem_stitch_low ?? buildJacketRingSeam(0.055, 0.009, 0.006),
-      geo?.jacket_hem_stitch_upper ?? buildJacketRingSeam(0.075, 0.0085, 0.0045),
+      geo?.jacket_hem_stitch_low ?? buildJacketRingSeam(0.057, 0.003, 0.0024),
+      geo?.jacket_hem_stitch_upper ?? buildJacketRingSeam(0.077, 0.003, 0.002),
       geo?.jacket_yoke_seam ?? buildJacketYokeSeam(),
-      geo?.jacket_side_stitch_left ?? buildJacketSideSeam(0, 0.03, 0.975, 0.008, 0.005),
-      geo?.jacket_side_stitch_right ?? buildJacketSideSeam(0.5, 0.03, 0.975, 0.008, 0.005),
     ],
     [geo],
   );
@@ -1179,9 +1153,14 @@ function Tracksuit({
   const thighLogoPatch = useMemo(() => buildPantsNumberPatch(-1), []);
 
   const jacketTexture = useMemo(
-    () => createBodyTexture({ ...config, body: config.tracksuitBody }),
+    () =>
+      createBodyTexture(
+        { ...config, body: config.tracksuitBody, sidePanel: config.tracksuitPanel },
+        true,
+        true,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [config.tracksuitBody, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
+    [config.tracksuitBody, config.tracksuitPanel, config.secondary, config.pattern, config.patternIntensity, config.patternScale],
   );
   const pantsTexture = useMemo(() => {
     const texture = createBodyTexture({ ...config, body: config.pantsBody }, false);
@@ -1194,6 +1173,10 @@ function Tracksuit({
 
   const weaveTexture = useBumpTexture(assets?.weave, 30, 36, () => createWeaveTexture(30, 36));
   const ribTexture = useBumpTexture(assets?.rib, 54, 2, () => createRibTexture(54, 2));
+  const jacketNormal = useTiledTexture(assets?.knitNormal, 34, 22);
+  const jacketRough = useTiledTexture(assets?.knitRough, 34, 22);
+  const pantsNormal = useTiledTexture(assets?.knitNormal, 18, 16);
+  const pantsRough = useTiledTexture(assets?.knitRough, 18, 16);
 
   const logoTexture = useMemo(() => {
     if (!config.logo) return null;
@@ -1285,9 +1268,8 @@ function Tracksuit({
       <mesh geometry={torsoGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
           {...FABRIC.tracksuit}
+          {...fabricMaps(jacketNormal, jacketRough, 0.5, weaveTexture, 0.0045)}
           map={jacketTexture}
-          bumpMap={weaveTexture}
-          bumpScale={0.0045}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -1295,9 +1277,8 @@ function Tracksuit({
       <mesh geometry={yokeGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
           {...FABRIC.tracksuit}
+          {...fabricMaps(jacketNormal, jacketRough, 0.45, weaveTexture, 0.004)}
           color={config.tracksuitSleeves}
-          bumpMap={weaveTexture}
-          bumpScale={0.004}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -1305,21 +1286,8 @@ function Tracksuit({
         <mesh key={`jacket-sleeve-${index}`} geometry={geometry} castShadow receiveShadow>
           <meshPhysicalMaterial
             {...FABRIC.tracksuit}
+            {...fabricMaps(jacketNormal, jacketRough, 0.45, weaveTexture, 0.004)}
             color={config.tracksuitSleeves}
-            bumpMap={weaveTexture}
-            bumpScale={0.004}
-            side={THREE.DoubleSide}
-          />
-        </mesh>
-      ))}
-      {/* Side panels */}
-      {sideGeometry.map((geometry, index) => (
-        <mesh key={`jacket-side-${index}`} geometry={geometry} castShadow>
-          <meshPhysicalMaterial
-            {...FABRIC.tracksuit}
-            color={config.tracksuitPanel}
-            bumpMap={weaveTexture}
-            bumpScale={0.0036}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -1330,7 +1298,7 @@ function Tracksuit({
           {...FABRIC.rib}
           color={config.tracksuitCuff}
           bumpMap={ribTexture}
-          bumpScale={0.012}
+          bumpScale={0.01}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -1412,9 +1380,8 @@ function Tracksuit({
       <mesh geometry={hipGeometry} castShadow receiveShadow>
         <meshPhysicalMaterial
           {...FABRIC.tracksuit}
+          {...fabricMaps(pantsNormal, pantsRough, 0.5, weaveTexture, 0.0045)}
           map={pantsTexture}
-          bumpMap={weaveTexture}
-          bumpScale={0.0045}
           side={THREE.DoubleSide}
         />
       </mesh>
@@ -1422,9 +1389,8 @@ function Tracksuit({
         <mesh key={`pants-leg-${index}`} geometry={geometry} castShadow receiveShadow>
           <meshPhysicalMaterial
             {...FABRIC.tracksuit}
+            {...fabricMaps(pantsNormal, pantsRough, 0.5, weaveTexture, 0.0045)}
             map={pantsTexture}
-            bumpMap={weaveTexture}
-            bumpScale={0.0045}
             side={THREE.DoubleSide}
           />
         </mesh>
@@ -1514,23 +1480,26 @@ function Scene(props: Props & { assets: AssetSet }) {
   return (
     <>
       <StudioEnvironment />
-      {/* Balanced studio lighting: soft key, controlled fill and warm/cool rim lights. */}
-      <ambientLight intensity={0.3} />
-      <hemisphereLight args={['#dfe8ff', '#0c1424', 0.46]} />
+      {/* Product studio lighting: a neutral soft key from upper left, gentle fill
+          from the right and a warm back rim. Normal bias removes cloth shadow acne. */}
+      <ambientLight intensity={0.24} />
+      <hemisphereLight args={['#eef4ff', '#1a2334', 0.5]} />
       <directionalLight
-        position={[3.8, 5.2, 4.4]}
-        intensity={2.35}
-        color="#fff2de"
+        position={[3.4, 5.8, 5.4]}
+        intensity={2.5}
+        color="#fff8ef"
         castShadow
         shadow-mapSize={[2048, 2048]}
-        shadow-bias={-0.0006}
+        shadow-bias={-0.00015}
+        shadow-normalBias={0.035}
+        shadow-radius={4}
       />
-      <directionalLight position={[-4.2, 2.2, 3.2]} intensity={0.75} color="#a9c4ff" />
-      <directionalLight position={[-3.4, 1.4, -4.4]} intensity={1.8} color="#ffb86b" />
-      <directionalLight position={[3.2, 2.8, -4.2]} intensity={1.25} color="#9db8ff" />
-      <directionalLight position={[0.8, -1.4, 4]} intensity={0.5} color="#ffe6c2" />
-      <spotLight position={[0, 3.8, 2.6]} angle={0.62} penumbra={1} intensity={4} color="#fff1d8" />
-      <pointLight position={[0, 0.9, -3.4]} intensity={2.4} distance={9} color="#ff9d4d" />
+      <directionalLight position={[-4.8, 2.8, 4.2]} intensity={0.85} color="#dfe9ff" />
+      <directionalLight position={[-3.2, 3.0, -4.6]} intensity={1.35} color="#ffe0b8" />
+      <directionalLight position={[4.2, 2.4, -3.8]} intensity={0.7} color="#cfdcff" />
+      <directionalLight position={[0.6, -1.2, 4.2]} intensity={0.32} color="#fff0dc" />
+      <spotLight position={[0.4, 4.4, 3.4]} angle={0.72} penumbra={1} intensity={2.0} color="#fff6ea" />
+      <pointLight position={[0, 0.9, -3.6]} intensity={1.1} distance={9} color="#ffb066" />
 
       {showJersey && <Jersey config={props.config} assets={props.assets} activeZone={focus === 'jersey' ? props.activeZone : null} onZoneSelect={focus === 'jersey' ? props.onZoneSelect : undefined} />}
       {showShorts && <Shorts config={props.config} assets={props.assets} />}

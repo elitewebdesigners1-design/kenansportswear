@@ -69,9 +69,6 @@ const jersey = new THREE.Group();
 jersey.name = 'jersey';
 add(jersey, 'jersey_torso', g.buildTorso());
 add(jersey, 'jersey_yoke', g.buildYoke());
-add(jersey, 'jersey_side_left', g.buildSidePanel(0, 0.035));
-add(jersey, 'jersey_side_right', g.buildSidePanel(0.465, 0.535));
-add(jersey, 'jersey_side_seam', g.buildSidePanel(0.965, 1));
 for (const [suffix, long] of [
   ['short', false],
   ['long', true],
@@ -83,17 +80,13 @@ for (const [suffix, long] of [
     add(jersey, `jersey_sleeve_${suffix}_${sideSuffix}`, g.buildSleeve(side, long));
     add(jersey, `jersey_cuff_${suffix}_${sideSuffix}`, g.buildCuff(side, long));
     add(jersey, `jersey_cap_${suffix}_${sideSuffix}`, g.buildSleeveCap(side, long));
-    add(jersey, `jersey_armhole_${suffix}_${sideSuffix}`, g.buildSleeveSeamRing(side, long, 0.18, 0.005));
-    add(jersey, `jersey_cuff_seam_${suffix}_${sideSuffix}`, g.buildSleeveSeamRing(side, long, 0.895, 0.005));
+    add(jersey, `jersey_armhole_${suffix}_${sideSuffix}`, g.buildSleeveSeamRing(side, long, 0.18, 0.0024));
+    add(jersey, `jersey_cuff_seam_${suffix}_${sideSuffix}`, g.buildSleeveSeamRing(side, long, 0.895, 0.002));
   }
 }
-add(jersey, 'jersey_collar', new THREE.TubeGeometry(g.collarCurve(), 120, 0.028, 10, true));
+add(jersey, 'jersey_collar', new THREE.TubeGeometry(g.collarCurve(), 120, 0.021, 12, true));
 add(jersey, 'jersey_hem_band', g.buildHemBand());
-add(jersey, 'jersey_hem_stitch_low', g.buildTorsoRingSeam(0.044, 0.009, 0.006));
-add(jersey, 'jersey_hem_stitch_upper', g.buildTorsoRingSeam(0.062, 0.0085, 0.0045));
 add(jersey, 'jersey_yoke_seam', g.buildYokeSeam());
-add(jersey, 'jersey_side_stitch_left', g.buildTorsoVerticalSeam(0, 0.03, 0.985, 0.008, 0.005));
-add(jersey, 'jersey_side_stitch_right', g.buildTorsoVerticalSeam(0.5, 0.03, 0.985, 0.008, 0.005));
 
 /* ---------------- Shorts ---------------- */
 const shorts = new THREE.Group();
@@ -123,20 +116,15 @@ const tracksuit = new THREE.Group();
 tracksuit.name = 'tracksuit';
 add(tracksuit, 'jacket_torso', g.buildJacketTorso());
 add(tracksuit, 'jacket_yoke', g.buildJacketYoke());
-add(tracksuit, 'jacket_side_left', g.buildJacketSidePanel(0, 0.035));
-add(tracksuit, 'jacket_side_right', g.buildJacketSidePanel(0.465, 0.535));
-add(tracksuit, 'jacket_side_seam', g.buildJacketSidePanel(0.965, 1));
 add(tracksuit, 'jacket_collar', g.buildJacketCollar());
 add(tracksuit, 'jacket_zip', g.buildJacketZip());
 add(tracksuit, 'jacket_zip_pull', g.buildJacketZipPull());
 add(tracksuit, 'jacket_pocket_left', g.buildJacketPocket(-1));
 add(tracksuit, 'jacket_pocket_right', g.buildJacketPocket(1));
 add(tracksuit, 'jacket_hem_band', g.buildJacketHemBand());
-add(tracksuit, 'jacket_hem_stitch_low', g.buildJacketRingSeam(0.055, 0.009, 0.006));
-add(tracksuit, 'jacket_hem_stitch_upper', g.buildJacketRingSeam(0.075, 0.0085, 0.0045));
+add(tracksuit, 'jacket_hem_stitch_low', g.buildJacketRingSeam(0.057, 0.003, 0.0024));
+add(tracksuit, 'jacket_hem_stitch_upper', g.buildJacketRingSeam(0.077, 0.003, 0.002));
 add(tracksuit, 'jacket_yoke_seam', g.buildJacketYokeSeam());
-add(tracksuit, 'jacket_side_stitch_left', g.buildJacketSideSeam(0, 0.03, 0.975, 0.008, 0.005));
-add(tracksuit, 'jacket_side_stitch_right', g.buildJacketSideSeam(0.5, 0.03, 0.975, 0.008, 0.005));
 for (const [sideSuffix, side] of [
   ['left', -1],
   ['right', 1],
@@ -296,8 +284,100 @@ for (let x = 0; x < ribWidth; x += 1) {
   for (let y = 0; y < ribHeight; y += 1) rib[y * ribWidth + x] = value;
 }
 
+/* RGB PNG writer for normal and roughness maps. */
+function rgbPng(width, height, pixels) {
+  const stride = width * 3;
+  const raw = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    raw[y * (stride + 1)] = 0;
+    pixels.copy(raw, y * (stride + 1) + 1, y * stride, (y + 1) * stride);
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8; // bit depth
+  header[9] = 2; // RGB
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  return Buffer.concat([
+    signature,
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+const clampByte = (value) => Math.max(0, Math.min(255, Math.round(value)));
+
+/* Tileable performance-knit height field. Periods divide the map size, so the
+   knit repeats without a visible seam in either direction. */
+function knitHeight(x, y) {
+  const a = (2 * Math.PI * y) / 8;
+  const b = (2 * Math.PI * x) / 8;
+  const c = (2 * Math.PI * y) / 16;
+  const d = (2 * Math.PI * x) / 16;
+  return 0.5 + 0.22 * Math.sin(a) + 0.34 * Math.sin(b + 1.4 * Math.cos(c)) + 0.12 * Math.sin(d - c);
+}
+
+function ribMapHeight(x, y) {
+  return 0.5 + 0.42 * Math.sin((2 * Math.PI * x) / 8) + 0.05 * Math.sin((2 * Math.PI * y) / 16);
+}
+
+/* Convert a height field into a tangent-space normal map (OpenGL +Y up). */
+function normalMap(width, height, heightFn, strength) {
+  const pixels = Buffer.alloc(width * height * 3);
+  const wrap = (value, size) => ((value % size) + size) % size;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const hL = heightFn(wrap(x - 1, width), y);
+      const hR = heightFn(wrap(x + 1, width), y);
+      const hD = heightFn(x, wrap(y - 1, height));
+      const hU = heightFn(x, wrap(y + 1, height));
+      let nx = (hL - hR) * strength;
+      let ny = (hD - hU) * strength;
+      let nz = 1;
+      const len = Math.hypot(nx, ny, nz) || 1;
+      nx /= len;
+      ny /= len;
+      nz /= len;
+      const i = (y * width + x) * 3;
+      pixels[i] = clampByte((nx * 0.5 + 0.5) * 255);
+      pixels[i + 1] = clampByte((ny * 0.5 + 0.5) * 255);
+      pixels[i + 2] = clampByte((nz * 0.5 + 0.5) * 255);
+    }
+  }
+  return pixels;
+}
+
+/* Subtle roughness variation across the knit, 0.78 to 0.88. */
+function roughnessMap(width, height, heightFn) {
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const h = heightFn(x, y);
+      const grain = Math.sin(x * 12.9898 + y * 78.233) * 0.012;
+      const value = clampByte((0.83 - (h - 0.5) * 0.1 + grain) * 255);
+      const i = (y * width + x) * 3;
+      pixels[i] = value;
+      pixels[i + 1] = value;
+      pixels[i + 2] = value;
+    }
+  }
+  return pixels;
+}
+
+const knitW = 512;
+const knitH = 512;
+const ribMapW = 256;
+const ribMapH = 64;
+const knitNormal = normalMap(knitW, knitH, knitHeight, 2.6);
+const knitRough = roughnessMap(knitW, knitH, knitHeight);
+const ribNormal = normalMap(ribMapW, ribMapH, ribMapHeight, 3.4);
+
 const textureDir = path.join(root, 'public/assets/textures');
 await mkdir(textureDir, { recursive: true });
 await writeFile(path.join(textureDir, 'fabric-weave.png'), grayPng(weaveWidth, weaveHeight, weave));
 await writeFile(path.join(textureDir, 'rib-knit.png'), grayPng(ribWidth, ribHeight, rib));
-console.log('textures: fabric-weave.png, rib-knit.png');
+await writeFile(path.join(textureDir, 'knit-normal.png'), rgbPng(knitW, knitH, knitNormal));
+await writeFile(path.join(textureDir, 'knit-rough.png'), rgbPng(knitW, knitH, knitRough));
+await writeFile(path.join(textureDir, 'rib-normal.png'), rgbPng(ribMapW, ribMapH, ribNormal));
+console.log('textures: fabric-weave.png, rib-knit.png, knit-normal.png, knit-rough.png, rib-normal.png');
